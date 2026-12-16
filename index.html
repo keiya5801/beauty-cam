@@ -61,6 +61,12 @@ button{background:none;border:0;padding:0;cursor:pointer}
 /* Sliders drawer */
 #sliders{display:none;flex-direction:column;gap:8px;padding:10px 12px;border-radius:16px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 #sliders.open{display:flex}
+.stabs{display:flex;gap:6px;align-items:center}
+.stab{flex:1;height:30px;border-radius:15px;font-size:12.5px;font-weight:600;color:var(--t2);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
+.stab.on{background:rgba(242,168,213,.22);border-color:var(--acc);color:#fff}
+.sreset{flex:none;height:30px;padding:0 10px;border-radius:15px;font-size:11.5px;color:var(--t2);border:1px solid rgba(255,255,255,.14)}
+#srows{display:flex;flex-direction:column;gap:2px;max-height:34vh;overflow-y:auto}
+.shint{font-size:10.5px;color:var(--t2);opacity:.8;margin-top:-4px;padding-left:86px}
 .srow{display:grid;grid-template-columns:76px 1fr 34px;align-items:center;gap:10px;font-size:12.5px}
 .srow label{color:var(--t2);font-weight:500}
 .srow output{text-align:right;font-variant-numeric:tabular-nums;color:var(--t1);font-weight:600;font-size:12px}
@@ -133,11 +139,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
 
   <div id="bottom">
     <div id="sliders">
-      <div class="srow"><label for="r-smooth">美肌</label><input id="r-smooth" type="range" min="0" max="100" value="58"><output id="o-smooth">58</output></div>
-      <div class="srow"><label for="r-tone">明るさ</label><input id="r-tone" type="range" min="0" max="100" value="26"><output id="o-tone">26</output></div>
-      <div class="srow"><label for="r-even">くすみ補正</label><input id="r-even" type="range" min="0" max="100" value="32"><output id="o-even">32</output></div>
-      <div class="srow"><label for="r-slim">Vライン</label><input id="r-slim" type="range" min="0" max="100" value="34"><output id="o-slim">34</output></div>
-      <div class="srow"><label for="r-eye">目の大きさ</label><input id="r-eye" type="range" min="0" max="100" value="20"><output id="o-eye">20</output></div>
+      <div class="stabs">
+        <button class="stab on" data-g="skin" type="button">肌</button>
+        <button class="stab" data-g="shape" type="button">輪郭</button>
+        <button class="stab" data-g="parts" type="button">目・鼻・口</button>
+        <button class="sreset" id="b-sreset" type="button">リセット</button>
+      </div>
+      <div id="srows"></div>
     </div>
 
     <div class="presets" id="presets">
@@ -187,14 +195,37 @@ const $ = s => document.querySelector(s);
 const canvas = $('#gl'), vid = $('#vid');
 const statusEl = $('#status'), toastEl = $('#toast');
 
+// Beauty controls. min<0 means bipolar (0 = no change).
+const CTRL = [
+  { k: 'smooth', g: 'skin',  label: '美肌' },
+  { k: 'tone',   g: 'skin',  label: '明るさ' },
+  { k: 'even',   g: 'skin',  label: 'くすみ補正' },
+  { k: 'slim',   g: 'shape', label: 'Vライン', hint: 'フェイスラインを内側へ' },
+  { k: 'size',   g: 'shape', label: '小顔', hint: '顔全体を少し小さく' },
+  { k: 'len',    g: 'shape', label: '顔の縦長さ', min: -50, max: 50, hint: '− で短く / ＋ で長く' },
+  { k: 'chin',   g: 'shape', label: 'あごの長さ', min: -50, max: 50, hint: '− で短く / ＋ で長く' },
+  { k: 'cheek',  g: 'shape', label: '頬骨', hint: '頬骨の張りをおさえる' },
+  { k: 'eye',    g: 'parts', label: '目の大きさ' },
+  { k: 'eyedist',g: 'parts', label: '目の間隔', min: -50, max: 50, hint: '− で近く / ＋ で離す' },
+  { k: 'nose',   g: 'parts', label: '小鼻', hint: '鼻の幅を細く' },
+  { k: 'mouth',  g: 'parts', label: '口の大きさ', min: -50, max: 50, hint: '− で小さく / ＋ で大きく' },
+];
+const ZERO = Object.fromEntries(CTRL.map(c => [c.k, 0]));
+// Presets are deliberately gentle: the recommended look should read as "you, on a good day".
 const PRESETS = {
-  auto:    { smooth: 58, tone: 26, even: 32, slim: 34, eye: 20 },
-  clear:   { smooth: 68, tone: 42, even: 45, slim: 26, eye: 16 },
-  glam:    { smooth: 82, tone: 36, even: 40, slim: 55, eye: 38 },
-  natural: { smooth: 36, tone: 14, even: 20, slim: 18, eye: 10 },
-  off:     { smooth: 0,  tone: 0,  even: 0,  slim: 0,  eye: 0  },
+  auto:    { ...ZERO, smooth: 32, tone: 10, even: 16, slim: 14, size: 6,  eye: 6,  cheek: 6,  nose: 6 },
+  clear:   { ...ZERO, smooth: 40, tone: 24, even: 28, slim: 12, size: 6,  eye: 6,  cheek: 4,  nose: 4 },
+  glam:    { ...ZERO, smooth: 55, tone: 20, even: 26, slim: 30, size: 12, eye: 18, cheek: 14, nose: 12, len: -6, chin: 4 },
+  natural: { ...ZERO, smooth: 18, tone: 5,  even: 10, slim: 6,  size: 3,  eye: 3 },
+  off:     { ...ZERO },
 };
-const S = { ...PRESETS.auto, facing: 'user', ratio: '3:4', timer: 0, before: false, running: false, lastBlob: null, lastUrl: null, lastName: '' };
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem('beautiest-settings') || 'null'); } catch (_) {}
+const S = { ...PRESETS.auto, ...(saved && saved.v), facing: 'user', ratio: '3:4', timer: 0, before: false, running: false, lastBlob: null, lastUrl: null, lastName: '' };
+let curPreset = saved ? saved.p : 'auto';
+function persist() {
+  try { localStorage.setItem('beautiest-settings', JSON.stringify({ p: curPreset, v: Object.fromEntries(CTRL.map(c => [c.k, S[c.k]])) })); } catch (_) {}
+}
 const RATIOS = ['3:4', '9:16', '1:1'];
 const TIMERS = [0, 3, 5];
 
@@ -226,13 +257,13 @@ uniform float uMirror;
 uniform float uSmooth;
 uniform float uAspect;
 uniform int uNW;
-uniform vec4 uWA[12];
-uniform vec4 uWB[12];
+uniform vec4 uWA[20];
+uniform vec4 uWB[20];
 
 vec2 warp(vec2 uv){
   vec2 q = vec2(uv.x * uAspect, uv.y);
   vec2 d = vec2(0.0);
-  for(int i=0;i<12;i++){
+  for(int i=0;i<20;i++){
     if(i>=uNW) break;
     vec4 A = uWA[i], B = uWB[i];
     vec2 v = q - A.xy;
@@ -284,13 +315,13 @@ uniform float uMirror;
 uniform vec4 uBeauty; // x:smooth, y:tone, z:even, w:before
 uniform float uAspect;
 uniform int uNW;
-uniform vec4 uWA[12];
-uniform vec4 uWB[12];
+uniform vec4 uWA[20];
+uniform vec4 uWB[20];
 
 vec2 warp(vec2 uv){
   vec2 q = vec2(uv.x * uAspect, uv.y);
   vec2 d = vec2(0.0);
-  for(int i=0;i<12;i++){
+  for(int i=0;i<20;i++){
     if(i>=uNW) break;
     vec4 A = uWA[i], B = uWB[i];
     vec2 v = q - A.xy;
@@ -349,7 +380,7 @@ void main(){
   float sk = skinMask(orig);
   // Subtle detail preservation so skin looks natural, not plastic
   vec3 fine = orig - bl;
-  vec3 col = mix(orig, bl + fine * 0.18, sk * sm * 0.88);
+  vec3 col = mix(orig, bl + fine * 0.32, sk * sm * 0.8);
 
   // Evenness & redness reduction
   if(ev > 0.001){
@@ -437,43 +468,84 @@ async function initFaceModel() {
 }
 
 function buildWarps(pts, asp) {
-  const WA = new Float32Array(48), WB = new Float32Array(48);
+  const MAXW = 20;
+  const WA = new Float32Array(MAXW * 4), WB = new Float32Array(MAXW * 4);
   let n = 0;
   if (!pts || S.before) return { n, WA, WB };
-  const slim = S.slim / 100, eye = S.eye / 100;
-  if (slim <= 0.005 && eye <= 0.005) return { n, WA, WB };
+  const v = k => S[k] / 100;
+  const on = k => Math.abs(S[k]) > 0.5;
+  if (!['slim', 'size', 'len', 'chin', 'cheek', 'eye', 'eyedist', 'nose', 'mouth'].some(on)) return { n, WA, WB };
 
   const P = i => [pts[i].x * asp, pts[i].y];
+  const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const lCheek = P(234), rCheek = P(454), chin = P(152), top = P(10);
-  const faceW = Math.hypot(rCheek[0] - lCheek[0], rCheek[1] - lCheek[1]);
+  const faceW = dist(lCheek, rCheek), faceH = dist(top, chin) || 1e-3;
   const cx = (lCheek[0] + rCheek[0]) * 0.5, cy = (top[1] + chin[1]) * 0.52;
+  // face axes, so tilted heads are handled: "down" runs forehead -> chin, "side" runs left -> right cheek
+  const down = [(chin[0] - top[0]) / faceH, (chin[1] - top[1]) / faceH];
+  const side = [(rCheek[0] - lCheek[0]) / (faceW || 1e-3), (rCheek[1] - lCheek[1]) / (faceW || 1e-3)];
+  const toward = (p, c) => { const dx = c[0] - p[0], dy = c[1] - p[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
 
+  // push: content around pt moves by (tx, ty). scale: k < 0 enlarges, k > 0 shrinks.
   const push = (pt, tx, ty, r) => {
-    if (n >= 12) return;
+    if (n >= MAXW) return;
     WA[n*4] = pt[0]; WA[n*4+1] = pt[1]; WA[n*4+2] = tx; WA[n*4+3] = ty;
     WB[n*4] = r; WB[n*4+1] = 0.0; n++;
   };
   const scale = (pt, k, r) => {
-    if (n >= 12) return;
+    if (n >= MAXW) return;
     WA[n*4] = pt[0]; WA[n*4+1] = pt[1]; WA[n*4+2] = k; WA[n*4+3] = 0;
     WB[n*4] = r; WB[n*4+1] = 1.0; n++;
   };
 
-  if (slim > 0.005) {
-    const jawIdx = [172, 136, 150, 397, 365, 379];
-    for (const idx of jawIdx) {
+  // 輪郭
+  if (on('slim')) {
+    for (const idx of [172, 136, 150, 397, 365, 379]) {
       const p = P(idx);
       const dx = cx - p[0], dy = (cy - p[1]) * 0.25;
-      const len = Math.hypot(dx, dy) || 1;
-      const mag = faceW * 0.065 * slim;
-      push(p, (dx / len) * mag, (dy / len) * mag, faceW * 0.34);
+      const l = Math.hypot(dx, dy) || 1, mag = faceW * 0.055 * v('slim');
+      push(p, (dx / l) * mag, (dy / l) * mag, faceW * 0.34);
     }
   }
-  if (eye > 0.005 && pts.length > 473) {
-    const eL = P(468), eR = P(473);
-    const eyeW = Math.hypot(P(133)[0] - P(33)[0], P(133)[1] - P(33)[1]);
-    scale(eL, -eye * 0.26, eyeW * 1.15);
-    scale(eR, -eye * 0.26, eyeW * 1.15);
+  if (on('size')) scale([cx, cy], v('size') * 0.12, faceH * 0.85);
+  if (on('len')) {
+    const nose = P(1), lc = [nose[0] + (chin[0] - nose[0]) * 0.6, nose[1] + (chin[1] - nose[1]) * 0.6];
+    const m = faceH * 0.12 * v('len');
+    push(lc, down[0] * m, down[1] * m, faceW * 0.62);
+  }
+  if (on('chin')) {
+    const m = faceH * 0.1 * v('chin');
+    push(chin, down[0] * m, down[1] * m, faceW * 0.3);
+  }
+  if (on('cheek')) {
+    for (const idx of [123, 352]) {
+      const p = P(idx), d = toward(p, [cx, p[1]]), m = faceW * 0.045 * v('cheek');
+      push(p, d[0] * m, d[1] * m, faceW * 0.24);
+    }
+  }
+  // 目・鼻・口
+  if (pts.length > 473) {
+    const eL = P(468), eR = P(473), eyeW = dist(P(33), P(133));
+    if (on('eye')) {
+      scale(eL, -v('eye') * 0.2, eyeW * 1.1);
+      scale(eR, -v('eye') * 0.2, eyeW * 1.1);
+    }
+    if (on('eyedist')) {
+      const m = eyeW * 0.28 * v('eyedist');
+      push(eL, -side[0] * m, -side[1] * m, eyeW * 1.25);
+      push(eR, side[0] * m, side[1] * m, eyeW * 1.25);
+    }
+  }
+  if (on('nose')) {
+    const a = P(129), b = P(358), nc = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], nw = dist(a, b);
+    for (const p of [a, b]) {
+      const d = toward(p, nc), m = nw * 0.14 * v('nose');
+      push(p, d[0] * m, d[1] * m, nw * 0.5);
+    }
+  }
+  if (on('mouth')) {
+    const u = P(13), lo = P(14), mc = [(u[0] + lo[0]) / 2, (u[1] + lo[1]) / 2], mw = dist(P(61), P(291));
+    scale(mc, -v('mouth') * 0.3, mw * 0.85);
   }
   return { n, WA, WB };
 }
@@ -578,6 +650,7 @@ function applyRatioStyle() {
   canvas.style.height = Math.round(h) + 'px';
 }
 window.addEventListener('resize', applyRatioStyle);
+if (window.ResizeObserver) new ResizeObserver(() => applyRatioStyle()).observe(document.querySelector('#stage'));
 window.addEventListener('orientationchange', () => setTimeout(applyRatioStyle, 200));
 
 // ---- Capture & Auto-save ----
@@ -633,22 +706,43 @@ async function triggerShutter() {
 }
 
 // ---- UI Wiring ----
-function syncSliders() {
-  for (const k of ['smooth', 'tone', 'even', 'slim', 'eye']) {
-    $('#r-' + k).value = S[k]; $('#o-' + k).textContent = S[k];
+const fmt = (c, val) => (c.min < 0 && val > 0 ? '+' : '') + val;
+function markPreset() {
+  document.querySelectorAll('#presets .chip').forEach(x => x.classList.toggle('on', x.dataset.p === curPreset));
+}
+let curGroup = 'skin';
+function buildSliders() {
+  const box = $('#srows'); box.textContent = '';
+  for (const c of CTRL.filter(c => c.g === curGroup)) {
+    const row = document.createElement('div'); row.className = 'srow';
+    const lab = document.createElement('label'); lab.htmlFor = 'r-' + c.k; lab.textContent = c.label;
+    const inp = document.createElement('input'); inp.type = 'range'; inp.id = 'r-' + c.k;
+    inp.min = c.min ?? 0; inp.max = c.max ?? 100; inp.value = S[c.k];
+    const out = document.createElement('output'); out.id = 'o-' + c.k; out.textContent = fmt(c, S[c.k]);
+    inp.addEventListener('input', () => {
+      S[c.k] = +inp.value; out.textContent = fmt(c, S[c.k]);
+      curPreset = null; markPreset(); persist();
+    });
+    inp.addEventListener('dblclick', () => { inp.value = 0; inp.dispatchEvent(new Event('input')); });
+    row.append(lab, inp, out); box.appendChild(row);
+    if (c.hint) { const h = document.createElement('div'); h.className = 'shint'; h.textContent = c.hint; box.appendChild(h); }
   }
 }
-for (const k of ['smooth', 'tone', 'even', 'slim', 'eye']) {
-  $('#r-' + k).addEventListener('input', e => {
-    S[k] = +e.target.value; $('#o-' + k).textContent = S[k];
-    document.querySelectorAll('#presets .chip').forEach(c => c.classList.remove('on'));
-  });
-}
+function syncSliders() { buildSliders(); markPreset(); }
+document.querySelectorAll('.stab').forEach(b => b.addEventListener('click', () => {
+  curGroup = b.dataset.g;
+  document.querySelectorAll('.stab').forEach(x => x.classList.toggle('on', x === b));
+  buildSliders();
+}));
+$('#b-sreset').addEventListener('click', () => {
+  for (const c of CTRL.filter(c => c.g === curGroup)) S[c.k] = 0;
+  curPreset = null; syncSliders(); persist();
+  toast('このタブの補正を 0 に戻しました', 1400);
+});
 document.querySelectorAll('#presets .chip').forEach(c => {
   c.addEventListener('click', () => {
     const p = PRESETS[c.dataset.p]; if (!p) return;
-    Object.assign(S, p); syncSliders();
-    document.querySelectorAll('#presets .chip').forEach(x => x.classList.toggle('on', x === c));
+    Object.assign(S, p); curPreset = c.dataset.p; syncSliders(); persist();
     toast(c.textContent.trim() + ' に切り替えました', 1400);
   });
 });
