@@ -1,13 +1,13 @@
 {
   "name": "BeautiestCam - リアルタイム美顔カメラ",
   "short_name": "BeautiestCam",
-  "description": "リアルタイム美顔補正つきWebカメラアプリ。シャッターを押すだけでおすすめの美顔効果をかけて端末に自動保存。",
+  "description": "リアルタイム美顔補正つきWebカメラアプリ。タップでパシャッ、長押しで連写。撮った写真はアルバムにたまり、まとめて写真アプリへ保存できる。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#09090c",
-  "theme_color": "#09090c",
+  "background_color": "#fff3f8",
+  "theme_color": "#fff3f8",
   "icons": [
     {
       "src": "icon.svg",

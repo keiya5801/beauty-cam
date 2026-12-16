@@ -3,117 +3,159 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#09090c">
+<meta name="theme-color" content="#fff3f8">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="BeautiestCam">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <title>BeautiestCam - リアルタイム美顔カメラ</title>
 <style>
 :root{
-  color-scheme:dark;
-  --bg:#09090c; --panel:rgba(16,15,22,.78); --line:rgba(255,255,255,.14);
-  --t1:#f7f5fb; --t2:#b6b0c4; --acc:#f2a8d5; --acc2:#c8b2ff;
-  --f:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color-scheme:light;
+  --bg:#fff3f8; --ink:#4a3450; --ink2:#a08aa8; --pink:#ff86b8; --lav:#b79dff;
+  --grad:linear-gradient(135deg,#ff9cc9 0%,#ffb39a 52%,#c0a2ff 100%);
+  --soft:#ffe6f1;
+  --f:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans","Yu Gothic UI","Noto Sans JP",-apple-system,sans-serif;
+  --pop:cubic-bezier(.3,1.6,.5,1);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
-html,body{margin:0;padding:0;width:100%;height:100dvh;overflow:hidden;background:var(--bg);color:var(--t1);font-family:var(--f);overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--f);overscroll-behavior:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 button,input{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer}
-#app{position:relative;width:100%;height:100dvh;display:flex;flex-direction:column;background:#000}
+svg{display:block}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
 
 /* Stage */
-#stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#000}
-#gl{display:block;width:100%;height:100%;object-fit:cover;background:#09090c}
-#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .28s ease-out;z-index:12}
-#flash.on{opacity:.92;transition:none}
-#countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:700;color:#fff;text-shadow:0 6px 32px rgba(0,0,0,.7);pointer-events:none;opacity:0;transition:opacity .15s;z-index:11}
-#countdown.on{opacity:1}
+#stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(120% 70% at 50% 0%,#ffe0ee 0%,#fff3f8 55%,#f2ebff 100%)}
+#gl{display:block;width:100%;height:100%;object-fit:cover;background:#3a2c40;border-radius:26px;box-shadow:0 10px 36px rgba(190,110,160,.22)}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .2s ease-out;z-index:12}
+#flash.on{opacity:.6;transition:none}
+#countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:900;color:#fff;text-shadow:0 4px 0 #ff86b8,0 10px 40px rgba(255,120,180,.6);pointer-events:none;opacity:0;z-index:11}
+#countdown.on{opacity:1;animation:cd .9s var(--pop) infinite}
+@keyframes cd{0%{transform:scale(.6)}30%{transform:scale(1.08)}100%{transform:scale(1)}}
 
 /* Top bar */
-#topbar{position:absolute;top:0;left:0;right:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:max(12px,env(safe-area-inset-top,12px)) 14px 12px;background:linear-gradient(to bottom,rgba(0,0,0,.62),rgba(0,0,0,0))}
-.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;letter-spacing:.04em}
-.brand img{width:24px;height:24px;border-radius:6px}
-.top-acts{display:flex;align-items:center;gap:6px}
-.pill{height:34px;padding:0 12px;border-radius:17px;background:rgba(18,17,24,.64);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:5px;transition:transform .08s,background .15s}
-.pill:active{transform:scale(.95)}
-.pill.on{background:rgba(242,168,213,.24);border-color:var(--acc);color:#fff}
+#topbar{position:absolute;top:0;left:0;right:0;z-index:10;display:flex;align-items:center;justify-content:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 12px 8px}
+.tb{min-width:44px;height:44px;padding:0 12px;border-radius:22px;background:rgba(255,255,255,.8);border:1px solid #fff;box-shadow:0 4px 16px rgba(170,90,140,.16);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:13px;font-weight:700;color:var(--ink);transition:transform .15s var(--pop),background .2s,color .2s}
+.tb svg{width:21px;height:21px}
+.tb:active{transform:scale(.88)}
+.tb.on{background:var(--grad);color:#fff;border-color:transparent}
 
-/* Status badge */
-#status{position:absolute;top:calc(max(12px,env(safe-area-inset-top,12px)) + 44px);left:50%;transform:translateX(-50%);z-index:9;padding:5px 12px;border-radius:14px;background:rgba(12,12,16,.66);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:11.5px;color:var(--t2);white-space:nowrap;pointer-events:none;transition:opacity .25s}
-#toast{position:absolute;top:calc(max(12px,env(safe-area-inset-top,12px)) + 80px);left:50%;transform:translateX(-50%);z-index:20;padding:8px 16px;border-radius:18px;background:rgba(255,255,255,.94);color:#111;font-size:13px;font-weight:600;box-shadow:0 8px 28px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .22s;white-space:nowrap;max-width:calc(100% - 32px);overflow:hidden;text-overflow:ellipsis}
-#toast.on{opacity:1}
+#status{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 54px);left:50%;transform:translateX(-50%);z-index:9;padding:6px 14px;border-radius:16px;background:rgba(255,255,255,.85);color:var(--ink);font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:0 4px 14px rgba(170,90,140,.15);transition:opacity .4s}
+#status.hide{opacity:0}
+#toast{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 92px);left:50%;transform:translate(-50%,-6px);z-index:40;padding:10px 18px;border-radius:20px;background:#fff;color:var(--ink);font-size:13px;font-weight:700;box-shadow:0 10px 30px rgba(170,90,140,.25);opacity:0;pointer-events:none;transition:opacity .2s,transform .25s var(--pop);text-align:center;max-width:calc(100% - 32px);line-height:1.5}
+#toast.on{opacity:1;transform:translate(-50%,0)}
 
-/* Bottom controls */
-#bottom{position:relative;z-index:10;background:linear-gradient(to top,rgba(9,9,12,.96) 65%,rgba(9,9,12,.78) 92%,rgba(9,9,12,0));padding:10px 14px max(16px,env(safe-area-inset-bottom,16px));display:flex;flex-direction:column;gap:10px}
+/* Save pill (when photos are waiting to go to the camera roll) */
+#savepill{position:absolute;left:50%;bottom:14px;z-index:10;transform:translate(-50%,20px) scale(.8);opacity:0;pointer-events:none;height:44px;padding:0 18px 0 14px;border-radius:22px;background:var(--grad);color:#fff;font-weight:900;font-size:14px;display:flex;align-items:center;gap:7px;box-shadow:0 8px 24px rgba(255,120,170,.45);transition:transform .3s var(--pop),opacity .2s}
+#savepill.on{opacity:1;pointer-events:auto;transform:translate(-50%,0) scale(1)}
+#savepill:active{transform:translate(-50%,0) scale(.92)}
+#savepill svg{width:20px;height:20px}
+#savepill b{background:#fff;color:var(--pink);border-radius:11px;min-width:22px;height:22px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
 
-/* Preset chips */
-.presets{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 0}
-.presets>:first-child{margin-left:auto}.presets>:last-child{margin-right:auto}
+/* Bottom sheet */
+#bottom{position:relative;z-index:10;background:rgba(255,255,255,.92);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:28px 28px 0 0;box-shadow:0 -6px 30px rgba(190,120,170,.14);padding:12px 14px max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+
+/* Presets */
+.presets{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
 .presets::-webkit-scrollbar{display:none}
-.chip{flex:none;height:32px;padding:0 13px;border-radius:16px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);font-size:12.5px;font-weight:600;color:var(--t2);transition:transform .08s,background .15s,color .15s}
-.chip:active{transform:scale(.95)}
-.chip.on{background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent;color:#14101c}
+.presets>:first-child{margin-left:auto}.presets>:last-child{margin-right:auto}
+.pz{flex:none;width:64px;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--ink2);transition:transform .15s var(--pop)}
+.pz:active{transform:scale(.9)}
+.pz i{width:48px;height:48px;border-radius:50%;background:var(--g);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:18px;color:#fff;font-weight:900;box-shadow:inset 0 0 0 3px #fff,0 0 0 2px transparent;transition:box-shadow .2s}
+.pz i svg{width:22px;height:22px}
+.pz.on{color:var(--ink)}
+.pz.on i{box-shadow:inset 0 0 0 3px #fff,0 0 0 2.5px var(--pink)}
 
 /* Sliders drawer */
-#sliders{display:none;flex-direction:column;gap:8px;padding:10px 12px;border-radius:16px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-#sliders.open{display:flex}
+#sliders{display:none;flex-direction:column;gap:6px;padding:10px 12px;border-radius:20px;background:#fff7fb;border:1px solid #ffe0ee}
+#sliders.open{display:flex;animation:up .25s var(--pop)}
+@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .stabs{display:flex;gap:6px;align-items:center}
-.stab{flex:1;height:30px;border-radius:15px;font-size:12.5px;font-weight:600;color:var(--t2);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
-.stab.on{background:rgba(242,168,213,.22);border-color:var(--acc);color:#fff}
-.sreset{flex:none;height:30px;padding:0 10px;border-radius:15px;font-size:11.5px;color:var(--t2);border:1px solid rgba(255,255,255,.14)}
-#srows{display:flex;flex-direction:column;gap:2px;max-height:34vh;overflow-y:auto}
-.shint{font-size:10.5px;color:var(--t2);opacity:.8;margin-top:-4px;padding-left:86px}
-.srow{display:grid;grid-template-columns:76px 1fr 34px;align-items:center;gap:10px;font-size:12.5px}
-.srow label{color:var(--t2);font-weight:500}
-.srow output{text-align:right;font-variant-numeric:tabular-nums;color:var(--t1);font-weight:600;font-size:12px}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;margin:0}
-input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(255,255,255,.2)}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;border:2px solid var(--acc);margin-top:-8px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.stab{flex:1;height:34px;border-radius:17px;font-size:12.5px;font-weight:700;color:var(--ink2);background:#fff;border:1px solid #f6dbe8}
+.stab.on{background:var(--grad);border-color:transparent;color:#fff}
+.sreset{flex:none;height:34px;padding:0 12px;border-radius:17px;font-size:12px;font-weight:700;color:var(--ink2);background:#fff;border:1px solid #f6dbe8}
+#srows{display:flex;flex-direction:column;gap:0;max-height:30vh;overflow-y:auto}
+.shint{font-size:10.5px;color:var(--ink2);margin-top:-6px;padding-left:84px}
+.srow{display:grid;grid-template-columns:74px 1fr 34px;align-items:center;gap:10px;font-size:12.5px;font-weight:700}
+.srow output{text-align:right;font-variant-numeric:tabular-nums;color:var(--pink);font-size:12.5px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:34px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#ffc4dd,#d9c8ff)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid var(--pink);margin-top:-9px;box-shadow:0 3px 10px rgba(255,120,170,.4)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#ffc4dd,#d9c8ff)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--pink)}
 
-/* Shutter bar */
-.shutter-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:4px 6px}
-.side-l{display:flex;align-items:center;gap:12px;justify-content:flex-start}
-.side-r{display:flex;align-items:center;gap:12px;justify-content:flex-end}
-#thumb-btn{width:50px;height:50px;border-radius:12px;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);overflow:hidden;display:flex;align-items:center;justify-content:center;transition:transform .1s}
-#thumb-btn:active{transform:scale(.93)}
-#thumb-btn img{width:100%;height:100%;object-fit:cover;display:none}
+/* Shutter row */
+.shutter-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:2px 10px}
+.side-l{display:flex;justify-content:flex-start}
+.side-r{display:flex;justify-content:flex-end}
+#thumb-btn{position:relative;width:54px;height:54px;border-radius:18px;background:var(--soft);box-shadow:0 0 0 3px #fff,0 4px 14px rgba(170,90,140,.25);display:flex;align-items:center;justify-content:center;color:var(--pink);transition:transform .15s var(--pop)}
+#thumb-btn:active{transform:scale(.88)}
+#thumb-btn svg{width:24px;height:24px}
+#thumb-btn img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:18px;display:none}
 #thumb-btn.has img{display:block}
-#thumb-btn span{font-size:11px;color:var(--t2)}
-#thumb-btn.has span{display:none}
+#thumb-btn.pop{animation:pop .35s var(--pop)}
+@keyframes pop{0%{transform:scale(.7)}60%{transform:scale(1.12)}100%{transform:scale(1)}}
+#thumb-badge{position:absolute;top:-7px;right:-7px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--pink);color:#fff;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff;z-index:1}
+#thumb-badge[hidden]{display:none}
 
-#shutter{width:76px;height:76px;border-radius:50%;border:4px solid #fff;padding:5px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.12);transition:transform .1s}
-#shutter i{display:block;width:100%;height:100%;border-radius:50%;background:linear-gradient(135deg,#fff 0%,#ffe5f5 60%,#dfd0ff 100%);transition:transform .1s}
-#shutter:active{transform:scale(.94)}
-#shutter:active i{transform:scale(.9)}
+#shutter{position:relative;width:84px;height:84px;border-radius:50%;padding:5px;background:var(--grad);box-shadow:0 8px 26px rgba(255,120,170,.42);touch-action:none;transition:transform .12s var(--pop)}
+#shutter i{display:block;width:100%;height:100%;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 30px #fff;transition:box-shadow .12s,transform .12s}
+#shutter.press{transform:scale(.92)}
+#shutter.press i{box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 30px #ffd3e6}
+#shutter.burst{animation:pulse .28s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(.86)}}
 
-.round-btn{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:18px;transition:transform .1s,background .15s}
-.round-btn:active{transform:scale(.93)}
-.round-btn.on{background:rgba(242,168,213,.25);border-color:var(--acc)}
+.round-btn{width:54px;height:54px;border-radius:50%;background:var(--soft);color:var(--pink);display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #fff,0 4px 14px rgba(170,90,140,.2);transition:transform .2s var(--pop)}
+.round-btn svg{width:26px;height:26px}
+.round-btn:active{transform:scale(.88) rotate(-30deg)}
 
 /* Start overlay */
-#start-ov{position:absolute;inset:0;z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:28px;text-align:center;background:radial-gradient(circle at 50% 35%,#22172b 0%,#0b0a10 72%)}
-#start-ov img{width:84px;height:84px;border-radius:22px;box-shadow:0 12px 40px rgba(200,178,255,.25)}
-#start-ov h1{margin:0;font-size:24px;letter-spacing:.03em}
-#start-ov p{margin:0;max-width:320px;color:var(--t2);font-size:13.5px;line-height:1.6}
-.cta{height:48px;padding:0 28px;border-radius:24px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#14101c;font-weight:700;font-size:15px;box-shadow:0 8px 28px rgba(200,178,255,.32);transition:transform .1s}
-.cta:active{transform:scale(.96)}
+#start-ov{position:absolute;inset:0;z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px;text-align:center;background:radial-gradient(90% 60% at 30% 20%,#ffd9ea 0%,transparent 70%),radial-gradient(80% 60% at 80% 80%,#e6dcff 0%,transparent 70%),#fff6fa}
+#start-ov img{width:96px;height:96px;border-radius:28px;box-shadow:0 14px 40px rgba(255,120,170,.35);animation:float 3s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px)}}
+#start-ov h1{margin:0;font-size:30px;font-weight:900;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:.02em}
+#start-ov p{margin:0;max-width:300px;color:var(--ink2);font-size:13.5px;font-weight:700;line-height:1.8}
+.cta{height:56px;padding:0 36px;border-radius:28px;background:var(--grad);color:#fff;font-weight:900;font-size:17px;box-shadow:0 10px 28px rgba(255,120,170,.42);transition:transform .15s var(--pop)}
+.cta:active{transform:scale(.93)}
 
-/* Preview modal */
-#modal{position:absolute;inset:0;z-index:30;background:rgba(6,6,10,.94);display:none;flex-direction:column;padding:max(14px,env(safe-area-inset-top,14px)) 16px max(18px,env(safe-area-inset-bottom,18px));gap:12px}
-#modal.open{display:flex}
-.m-top{display:flex;align-items:center;justify-content:space-between}
-.m-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
-.m-body img{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
-.m-foot{display:flex;gap:10px;justify-content:center}
-.m-foot .pill{height:42px;padding:0 20px;border-radius:21px;font-size:13.5px}
-.m-foot .pill.pri{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#14101c;border:0}
+/* Gallery sheet */
+.sheet{position:absolute;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;transform:translateY(100%);transition:transform .32s cubic-bezier(.2,.9,.3,1);visibility:hidden}
+.sheet.open{transform:none;visibility:visible}
+.sh-top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:max(12px,env(safe-area-inset-top)) 16px 10px}
+.sh-top h2{margin:0;font-size:20px;font-weight:900}
+.sh-top small{color:var(--ink2);font-weight:700;font-size:12px;margin-left:6px}
+.xbtn{width:44px;height:44px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 12px rgba(170,90,140,.15)}
+.xbtn svg{width:20px;height:20px}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 16px 10px;padding:10px 14px;border-radius:16px;background:#fff;font-size:12.5px;font-weight:700}
+.opt small{display:block;color:var(--ink2);font-size:10.5px;margin-top:2px}
+.sw{position:relative;flex:none;width:50px;height:30px;border-radius:15px;background:#ead9e3;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.18);transition:transform .25s var(--pop)}
+.sw.on{background:var(--pink)}
+.sw.on::after{transform:translateX(20px)}
+#g-grid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:0 16px 16px;align-content:start}
+.g-item{position:relative;aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:#f6e5ee}
+.g-item img{width:100%;height:100%;object-fit:cover;display:block}
+.g-item em{position:absolute;left:6px;top:6px;padding:2px 7px;border-radius:9px;background:var(--pink);color:#fff;font-size:10px;font-weight:900;font-style:normal}
+.g-empty{grid-column:1/-1;text-align:center;color:var(--ink2);font-weight:700;padding:60px 0;font-size:14px}
+.sh-foot{padding:10px 16px max(14px,env(safe-area-inset-bottom));display:flex;gap:10px}
+.btn{flex:1;height:52px;border-radius:26px;background:#fff;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 4px 14px rgba(170,90,140,.15);transition:transform .15s var(--pop)}
+.btn svg{width:20px;height:20px}
+.btn:active{transform:scale(.94)}
+.btn.pri{background:var(--grad);color:#fff;box-shadow:0 8px 22px rgba(255,120,170,.4)}
+.btn:disabled{opacity:.45}
+#viewer{z-index:35;background:#fff3f8}
+#viewer .v-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 16px}
+#viewer img{max-width:100%;max-height:100%;border-radius:22px;box-shadow:0 12px 40px rgba(170,90,140,.25)}
 
 @media (min-width:768px){
-  #bottom{max-width:560px;margin:0 auto;width:100%;border-radius:22px 22px 0 0}
+  #bottom{max-width:560px;margin:0 auto;width:100%}
 }
 </style>
 </head>
@@ -125,16 +167,15 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
     <div id="countdown">3</div>
 
     <div id="topbar">
-      <div class="brand"><img src="icon.svg" alt=""><span>BeautiestCam</span></div>
-      <div class="top-acts">
-        <button class="pill" id="b-ratio" type="button">3:4</button>
-        <button class="pill" id="b-timer" type="button">タイマー OFF</button>
-        <button class="pill" id="b-before" type="button">長押し比較</button>
-      </div>
+      <button class="tb" id="b-ratio" type="button" aria-label="比率">3:4</button>
+      <button class="tb" id="b-timer" type="button" aria-label="セルフタイマー"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg><span id="timer-lb"></span></button>
+      <button class="tb" id="b-before" type="button" aria-label="長押しで補正前と比較"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M12 4v16"/><path d="M7 9l2 2-2 2" opacity=".6"/></svg><span>比較</span></button>
+      <button class="tb" id="b-sound" type="button" aria-label="シャッター音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path id="snd-wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path id="snd-x" d="M16.5 9.5l5 5M21.5 9.5l-5 5" style="display:none"/></svg></button>
     </div>
 
     <div id="status">カメラ起動待機中…</div>
     <div id="toast"></div>
+    <button id="savepill" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>写真アプリに保存<b id="savepill-n">0</b></button>
   </div>
 
   <div id="bottom">
@@ -149,21 +190,21 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
     </div>
 
     <div class="presets" id="presets">
-      <button class="chip on" data-p="auto" type="button">✨ おすすめ美顔</button>
-      <button class="chip" data-p="clear" type="button">透明感</button>
-      <button class="chip" data-p="glam" type="button">しっかり盛れ</button>
-      <button class="chip" data-p="natural" type="button">すっぴん風</button>
-      <button class="chip" data-p="off" type="button">OFF</button>
+      <button class="pz" data-p="auto" type="button"><i style="--g:linear-gradient(135deg,#ff9cc9,#ffc49a)">✦</i>おすすめ</button>
+      <button class="pz" data-p="clear" type="button"><i style="--g:linear-gradient(135deg,#a9e3ff,#d2b8ff)">◇</i>透明感</button>
+      <button class="pz" data-p="glam" type="button"><i style="--g:linear-gradient(135deg,#ff6fa8,#c08bff)">♡</i>盛れ</button>
+      <button class="pz" data-p="natural" type="button"><i style="--g:linear-gradient(135deg,#ffd9b8,#f3b9a0)">○</i>すっぴん風</button>
+      <button class="pz" data-p="off" type="button"><i style="--g:linear-gradient(135deg,#d9d2dc,#b8aebd)">−</i>OFF</button>
+      <button class="pz" id="b-tune" type="button"><i style="--g:linear-gradient(135deg,#ffe36e,#ffb0c8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h14"/><circle cx="9" cy="6" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="8" cy="18" r="2" fill="#fff"/></svg></i>カスタム</button>
     </div>
 
     <div class="shutter-bar">
       <div class="side-l">
-        <button id="thumb-btn" type="button" aria-label="撮影した写真を見る"><img id="thumb-img" alt=""><span>写真</span></button>
+        <button id="thumb-btn" type="button" aria-label="アルバム"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg><img id="thumb-img" alt=""><span id="thumb-badge" hidden>0</span></button>
       </div>
-      <button id="shutter" type="button" aria-label="撮影して保存"><i></i></button>
+      <button id="shutter" type="button" aria-label="撮影（長押しで連写）"><i></i></button>
       <div class="side-r">
-        <button class="round-btn" id="b-tune" type="button" aria-label="美顔の詳細調整">🎛️</button>
-        <button class="round-btn" id="b-flip" type="button" aria-label="カメラ切替">🔄</button>
+        <button class="round-btn" id="b-flip" type="button" aria-label="カメラ切替"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.7 5.6L4 15.3M4 20v-4.7h4.7"/></svg></button>
       </div>
     </div>
   </div>
@@ -171,19 +212,29 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;heigh
   <div id="start-ov">
     <img src="icon.svg" alt="BeautiestCam">
     <h1>BeautiestCam</h1>
-    <p>リアルタイムで美肌・小顔・デカ目補正をかけながら撮影し、撮った瞬間に端末へ自動保存します。<br>映像や写真はすべて端末内だけで処理されます。</p>
-    <button class="cta" id="b-start" type="button">カメラを起動する</button>
+    <p>美肌・小顔・デカ目をリアルタイムで♡<br>タップでパシャッ、長押しで連写。<br>写真は端末の中だけで処理されるよ。</p>
+    <button class="cta" id="b-start" type="button">カメラをはじめる</button>
   </div>
 
-  <div id="modal">
-    <div class="m-top">
-      <span style="font-weight:600;font-size:14px">撮影した写真（保存済み）</span>
-      <button class="pill" id="m-close" type="button">閉じる</button>
+  <div class="sheet" id="gallery">
+    <div class="sh-top">
+      <h2>アルバム<small id="g-count"></small></h2>
+      <button class="xbtn" id="g-close" type="button" aria-label="閉じる"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
-    <div class="m-body"><img id="m-img" alt="撮影した写真"></div>
-    <div class="m-foot">
-      <button class="pill pri" id="m-save" type="button">もう一度保存</button>
-      <button class="pill" id="m-share" type="button">共有する</button>
+    <div class="opt"><div><span id="opt-lb"></span><small id="opt-sub"></small></div><button class="sw" id="sw-auto" type="button" aria-label="自動保存"></button></div>
+    <div id="g-grid"></div>
+    <div class="sh-foot"><button class="btn pri" id="g-saveall" type="button"></button></div>
+  </div>
+
+  <div class="sheet" id="viewer">
+    <div class="sh-top">
+      <h2>プレビュー</h2>
+      <button class="xbtn" id="v-close" type="button" aria-label="閉じる"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="v-body"><img id="v-img" alt="撮影した写真"></div>
+    <div class="sh-foot">
+      <button class="btn" id="v-del" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>削除</button>
+      <button class="btn pri" id="v-save" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>保存・共有</button>
     </div>
   </div>
 </div>
@@ -221,7 +272,7 @@ const PRESETS = {
 };
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem('beautiest-settings') || 'null'); } catch (_) {}
-const S = { ...PRESETS.auto, ...(saved && saved.v), facing: 'user', ratio: '3:4', timer: 0, before: false, running: false, lastBlob: null, lastUrl: null, lastName: '' };
+const S = { ...PRESETS.auto, ...(saved && saved.v), facing: 'user', ratio: '3:4', timer: 0, before: false, running: false };
 let curPreset = saved ? saved.p : 'auto';
 function persist() {
   try { localStorage.setItem('beautiest-settings', JSON.stringify({ p: curPreset, v: Object.fromEntries(CTRL.map(c => [c.k, S[c.k]])) })); } catch (_) {}
@@ -230,8 +281,10 @@ const RATIOS = ['3:4', '9:16', '1:1'];
 const TIMERS = [0, 3, 5];
 
 let toastT = 0;
-function toast(msg, ms = 2200) {
-  toastEl.textContent = msg; toastEl.classList.add('on');
+function toast(msg, ms = 2200, html = false) {
+  // html is only used for our own fixed strings
+  if (html) toastEl.innerHTML = msg; else toastEl.textContent = msg;
+  toastEl.classList.add('on');
   clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), ms);
 }
 
@@ -285,8 +338,9 @@ void main(){
   vec3 c = texture(uTex, wuv).rgb;
   if(uSmooth <= 0.001){ oCol = vec4(c, 1.0); return; }
 
-  float rad = mix(2.0, 7.5, uSmooth);
-  float sigR = mix(0.06, 0.14, uSmooth);
+  float smx = uSmooth * (1.0 + 1.3 * uSmooth * uSmooth);
+  float rad = 2.0 + 5.5 * smx;
+  float sigR = 0.06 + 0.08 * smx;
   float y0 = luma(c);
   vec3 acc = c;
   float wsum = 1.0;
@@ -359,8 +413,9 @@ void main(){
   float sm = uBeauty.x, tn = uBeauty.y, ev = uBeauty.z;
   vec3 bl = p1;
   if(sm > 0.001){
-    float rad = mix(2.0, 7.5, sm);
-    float sigR = mix(0.06, 0.14, sm);
+    float smx = sm * (1.0 + 1.3 * sm * sm);
+    float rad = 2.0 + 5.5 * smx;
+    float sigR = 0.06 + 0.08 * smx;
     float y0 = luma(p1);
     vec3 acc = p1; float wsum = 1.0;
     vec2 stepY = vec2(0.0, rad / (uTexSize.y * 4.0));
@@ -380,22 +435,25 @@ void main(){
   float sk = skinMask(orig);
   // Subtle detail preservation so skin looks natural, not plastic
   vec3 fine = orig - bl;
-  vec3 col = mix(orig, bl + fine * 0.32, sk * sm * 0.8);
+  // keep less fine texture and blend harder as the slider goes up
+  vec3 col = mix(orig, bl + fine * mix(0.32, 0.08, sm * sm), min(1.0, sk * sm * (0.8 + 0.5 * sm * sm)));
 
   // Evenness & redness reduction
   if(ev > 0.001){
     float avg = luma(col);
     vec3 soft = mix(col, bl, 0.45);
-    soft.r = mix(soft.r, min(soft.r, soft.g * 1.12 + 0.06), 0.35);
-    col = mix(col, soft, sk * ev * 0.65);
-    col = mix(col, vec3(avg) + (col - vec3(avg)) * 0.94, sk * ev * 0.25);
+    float evx = ev * (1.0 + 1.2 * ev * ev);
+    soft.r = mix(soft.r, min(soft.r, soft.g * 1.12 + 0.06), min(0.8, 0.35 * evx));
+    col = mix(col, soft, min(1.0, sk * evx * 0.65));
+    col = mix(col, vec3(avg) + (col - vec3(avg)) * 0.94, min(1.0, sk * evx * 0.25));
   }
 
   // Tone up (brighter, translucent skin)
   if(tn > 0.001){
-    vec3 lift = pow(max(col, 0.0), vec3(mix(1.0, 0.82, tn * 0.75)));
-    lift = mix(lift, lift + vec3(0.045, 0.038, 0.042) * tn, 0.7);
-    col = mix(col, lift, mix(0.28, 1.0, sk) * tn);
+    float tnx = tn * (1.0 + 1.2 * tn * tn);
+    vec3 lift = pow(max(col, 0.0), vec3(1.0 - 0.135 * tnx));
+    lift = mix(lift, lift + vec3(0.045, 0.038, 0.042) * tnx, 0.7);
+    col = mix(col, lift, min(1.0, mix(0.28, 1.0, sk) * tn * (1.0 + 0.4 * tn)));
   }
 
   oCol = vec4(clamp(col, 0.0, 1.0), 1.0);
@@ -448,7 +506,7 @@ let smoothPts = null;
 
 async function initFaceModel() {
   try {
-    statusEl.textContent = '顔追従モデルを読み込み中…（美肌はすでに有効）';
+    setStatus('顔追従モデルを読み込み中…（美肌はすでに有効）');
     const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
     const fileset = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
     faceLandmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
@@ -460,10 +518,10 @@ async function initFaceModel() {
       numFaces: 1
     });
     faceReady = true;
-    statusEl.textContent = '✨ リアルタイム美顔 ON（顔追従アクティブ）';
+    setStatus('✨ リアルタイム美顔 ON（顔追従アクティブ）');
   } catch (e) {
     console.warn('FaceLandmarker fallback:', e);
-    statusEl.textContent = '✨ リアルタイム美肌 ON（オフラインモード）';
+    setStatus('✨ リアルタイム美肌 ON（オフラインモード）');
   }
 }
 
@@ -631,7 +689,7 @@ async function startCamera() {
     await vid.play();
     $('#start-ov').style.display = 'none';
     if (!S.running) { S.running = true; renderLoop(); initFaceModel(); }
-    statusEl.textContent = faceReady ? '✨ リアルタイム美顔 ON（顔追従アクティブ）' : '✨ リアルタイム美顔 ON';
+    setStatus(faceReady ? '✨ リアルタイム美顔 ON（顔追従アクティブ）' : '✨ リアルタイム美顔 ON');
   } catch (e) {
     console.error(e);
     toast('カメラを起動できませんでした。権限を確認してください', 3500);
@@ -653,8 +711,67 @@ window.addEventListener('resize', applyRatioStyle);
 if (window.ResizeObserver) new ResizeObserver(() => applyRatioStyle()).observe(document.querySelector('#stage'));
 window.addEventListener('orientationchange', () => setTimeout(applyRatioStyle, 200));
 
-// ---- Capture & Auto-save ----
-function saveBlob(blob, filename) {
+// ---- Status badge (fades out once things are running) ----
+var statusT = 0;
+function setStatus(msg) {
+  statusEl.textContent = msg;
+  statusEl.classList.remove('hide');
+  clearTimeout(statusT);
+  if (msg.startsWith('✨')) statusT = setTimeout(() => statusEl.classList.add('hide'), 2200);
+}
+
+// ---- Preferences ----
+// iPhone/iPad Safari shows a confirmation sheet for every download, so there we keep shots in the
+// in-app album and save them to Photos in one go through the share sheet ("N枚の画像を保存").
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const PREF_KEY = 'beautiest-prefs';
+const prefs = { sound: true, autoDL: !IS_IOS, timer: 0, ratio: '3:4', tipped: false };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (_) {}
+const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (_) {} };
+S.timer = TIMERS.includes(prefs.timer) ? prefs.timer : 0;
+S.ratio = RATIOS.includes(prefs.ratio) ? prefs.ratio : '3:4';
+
+// ---- Photo store (IndexedDB, so shots survive a reload until they are saved) ----
+const DB = (() => {
+  let p = null;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open('beautiest-photos', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const run = async (mode, fn) => {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const t = db.transaction('photos', mode);
+      const req = fn(t.objectStore('photos'));
+      t.oncomplete = () => res(req && req.result);
+      t.onerror = () => rej(t.error);
+    });
+  };
+  return {
+    all: () => run('readonly', st => st.getAll()),
+    put: rec => run('readwrite', st => st.put(rec)).catch(() => {}),
+    del: id => run('readwrite', st => st.delete(id)).catch(() => {}),
+  };
+})();
+
+const photos = []; // newest first: { id, t, name, blob, saved, url }
+const MAX_KEEP = 80;
+const rec = p => ({ id: p.id, t: p.t, name: p.name, blob: p.blob, saved: p.saved });
+const unsaved = () => photos.filter(p => !p.saved);
+
+function refreshUI() {
+  const tb = $('#thumb-btn'), ti = $('#thumb-img');
+  if (photos[0]) { ti.src = photos[0].url; tb.classList.add('has'); }
+  else { ti.removeAttribute('src'); tb.classList.remove('has'); }
+  const n = unsaved().length;
+  $('#thumb-badge').textContent = n; $('#thumb-badge').hidden = n === 0;
+  $('#savepill-n').textContent = n; $('#savepill').classList.toggle('on', n > 0);
+  if ($('#gallery').classList.contains('open')) renderGallery();
+}
+
+function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename;
@@ -662,53 +779,206 @@ function saveBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-async function captureAndSave() {
+function markSaved(list) {
+  for (const p of list) { p.saved = true; DB.put(rec(p)); }
+  refreshUI();
+}
+
+function removePhoto(p) {
+  const i = photos.indexOf(p); if (i < 0) return;
+  photos.splice(i, 1); URL.revokeObjectURL(p.url); DB.del(p.id);
+}
+
+function trim() {
+  // drop the oldest already-saved shots so the album does not grow forever
+  for (let i = photos.length - 1; i >= 0 && photos.length > MAX_KEEP; i--) {
+    if (photos[i].saved) removePhoto(photos[i]);
+  }
+}
+
+// Save photos to the device. iOS: share sheet → 「画像を保存」 puts them straight into Photos.
+async function saveToDevice(list) {
+  if (!list.length) { toast('ぜんぶ保存ずみだよ ✓', 1500); return; }
+  const batch = list.slice(0, 20); // keep the share sheet light
+  const files = batch.map(p => new File([p.blob], p.name, { type: 'image/jpeg' }));
+  if (IS_IOS && navigator.canShare && navigator.canShare({ files })) {
+    try {
+      await navigator.share({ files });
+      markSaved(batch);
+      const rest = list.length - batch.length;
+      toast(rest > 0 ? `保存したよ ♡ のこり ${rest} 枚はもう一度タップしてね` : `${batch.length} 枚保存したよ ♡`, 2200);
+    } catch (e) {
+      if (e && e.name !== 'AbortError') { batch.forEach(p => downloadBlob(p.blob, p.name)); markSaved(batch); }
+    }
+    return;
+  }
+  list.forEach((p, i) => setTimeout(() => downloadBlob(p.blob, p.name), i * 250));
+  markSaved(list);
+  toast(`${list.length} 枚保存したよ ♡`, 1600);
+}
+
+// ---- Shutter feedback: flash, sound, haptics ----
+let actx = null, clickBuf = null;
+function unlockAudio() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    if (!clickBuf) {
+      const len = Math.floor(actx.sampleRate * 0.16);
+      clickBuf = actx.createBuffer(1, len, actx.sampleRate);
+      const d = clickBuf.getChannelData(0);
+      const seg = (from, dur, amp) => {
+        const a = Math.floor(from * actx.sampleRate), n = Math.floor(dur * actx.sampleRate);
+        for (let i = 0; i < n && a + i < len; i++) d[a + i] += (Math.random() * 2 - 1) * amp * Math.pow(1 - i / n, 3);
+      };
+      seg(0, 0.05, 0.9); seg(0.07, 0.08, 0.7); // "カ・シャ"
+    }
+  } catch (_) {}
+}
+function shutterSound() {
+  if (!prefs.sound || !actx || !clickBuf) return;
+  try {
+    const src = actx.createBufferSource(); src.buffer = clickBuf;
+    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.7;
+    const g = actx.createGain(); g.gain.value = 0.55;
+    src.connect(f); f.connect(g); g.connect(actx.destination); src.start();
+  } catch (_) {}
+}
+
+let seq = 0;
+function shotName(d) {
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  return `BeautiestCam_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}${pad(d.getMilliseconds(), 3)}.jpg`;
+}
+
+function capture() {
   if (!S.running || !canvas.width) return;
   const fl = $('#flash'); fl.classList.add('on');
-  requestAnimationFrame(() => setTimeout(() => fl.classList.remove('on'), 60));
+  requestAnimationFrame(() => setTimeout(() => fl.classList.remove('on'), 40));
+  shutterSound();
+  if (navigator.vibrate) navigator.vibrate(12);
 
   const sw = canvas.width, sh = canvas.height;
   let tw = sw, th = sh, sx = 0, sy = 0;
-  const targetAr = S.ratio === '1:1' ? 1 : S.ratio === '3:4' ? 3/4 : 9/16;
-  const curAr = sw / sh;
-  if (curAr > targetAr) { tw = Math.round(sh * targetAr); sx = Math.round((sw - tw) / 2); }
+  const targetAr = S.ratio === '1:1' ? 1 : S.ratio === '3:4' ? 3 / 4 : 9 / 16;
+  if (sw / sh > targetAr) { tw = Math.round(sh * targetAr); sx = Math.round((sw - tw) / 2); }
   else { th = Math.round(sw / targetAr); sy = Math.round((sh - th) / 2); }
-
   const out = document.createElement('canvas');
   out.width = tw; out.height = th;
   out.getContext('2d').drawImage(canvas, sx, sy, tw, th, 0, 0, tw, th);
 
+  const d = new Date();
   out.toBlob(blob => {
     if (!blob) return;
-    const now = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    const name = `BeautiestCam_${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.jpg`;
-    if (S.lastUrl) URL.revokeObjectURL(S.lastUrl);
-    S.lastBlob = blob; S.lastName = name; S.lastUrl = URL.createObjectURL(blob);
-    $('#thumb-img').src = S.lastUrl; $('#thumb-btn').classList.add('has');
-    saveBlob(blob, name);
-    toast('✨ 美顔写真を端末に保存しました');
-  }, 'image/jpeg', 0.94);
+    const p = { id: `${d.getTime()}-${seq++}`, t: d.getTime(), name: shotName(d), blob, saved: false, url: URL.createObjectURL(blob) };
+    photos.unshift(p);
+    if (prefs.autoDL) { downloadBlob(blob, p.name); p.saved = true; }
+    DB.put(rec(p));
+    trim(); refreshUI();
+    const tb = $('#thumb-btn'); tb.classList.remove('pop'); void tb.offsetWidth; tb.classList.add('pop');
+    if (!prefs.tipped && !prefs.autoDL) {
+      prefs.tipped = true; savePrefs();
+      toast('撮った写真はアルバムにたまるよ。<br>下の「写真アプリに保存」でまとめて保存してね ♡', 4200, true);
+    }
+  }, 'image/jpeg', 0.93);
 }
 
 let counting = false;
 async function triggerShutter() {
   if (counting || !S.running) return;
-  if (S.timer === 0) { captureAndSave(); return; }
+  if (S.timer === 0) { capture(); return; }
   counting = true;
   const cd = $('#countdown'); cd.classList.add('on');
   for (let t = S.timer; t >= 1; t--) {
     cd.textContent = String(t);
+    cd.style.animation = 'none'; void cd.offsetWidth; cd.style.animation = '';
     await new Promise(r => setTimeout(r, 1000));
   }
   cd.classList.remove('on'); counting = false;
-  captureAndSave();
+  capture();
 }
 
-// ---- UI Wiring ----
+// Tap = one shot (fires on finger down for zero lag), hold = burst.
+const shBtn = $('#shutter');
+let holdT = 0, burstT = 0, pressing = false;
+shBtn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (pressing) return;
+  pressing = true;
+  try { shBtn.setPointerCapture(e.pointerId); } catch (_) {}
+  shBtn.classList.add('press');
+  triggerShutter();
+  if (S.timer) return;
+  holdT = setTimeout(() => {
+    shBtn.classList.add('burst');
+    burstT = setInterval(capture, 250);
+  }, 450);
+});
+const endPress = () => {
+  if (!pressing) return;
+  pressing = false;
+  clearTimeout(holdT); clearInterval(burstT);
+  shBtn.classList.remove('press', 'burst');
+};
+shBtn.addEventListener('pointerup', endPress);
+shBtn.addEventListener('pointercancel', endPress);
+shBtn.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('keydown', e => {
+  if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'AudioVolumeUp') && S.running && !e.repeat) { e.preventDefault(); triggerShutter(); }
+});
+
+// ---- Gallery ----
+function renderGallery() {
+  const g = $('#g-grid'); g.textContent = '';
+  $('#g-count').textContent = photos.length ? `${photos.length}枚` : '';
+  if (!photos.length) {
+    const e = document.createElement('div'); e.className = 'g-empty'; e.textContent = 'まだ写真がないよ 📷'; g.appendChild(e);
+  }
+  for (const p of photos) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'g-item';
+    const im = document.createElement('img'); im.src = p.url; im.loading = 'lazy'; im.alt = '';
+    b.appendChild(im);
+    if (!p.saved) { const em = document.createElement('em'); em.textContent = '未保存'; b.appendChild(em); }
+    b.addEventListener('click', () => openViewer(p));
+    g.appendChild(b);
+  }
+  const n = unsaved().length, btn = $('#g-saveall');
+  btn.disabled = n === 0;
+  btn.innerHTML = n ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>未保存の ${n} 枚をまとめて保存` : 'ぜんぶ保存ずみ ✓';
+  $('#sw-auto').classList.toggle('on', prefs.autoDL);
+  $('#opt-lb').textContent = '撮るたびに自動でダウンロード';
+  $('#opt-sub').textContent = IS_IOS
+    ? 'iPhoneは毎回確認が出るのでOFFがおすすめ。OFFならまとめて写真アプリへ保存できるよ'
+    : 'ONなら撮った瞬間に端末（ダウンロード）へ保存されるよ';
+}
+$('#thumb-btn').addEventListener('click', () => { renderGallery(); $('#gallery').classList.add('open'); });
+$('#g-close').addEventListener('click', () => $('#gallery').classList.remove('open'));
+$('#g-saveall').addEventListener('click', () => saveToDevice(unsaved()));
+$('#savepill').addEventListener('click', () => saveToDevice(unsaved()));
+$('#sw-auto').addEventListener('click', () => { prefs.autoDL = !prefs.autoDL; savePrefs(); renderGallery(); });
+
+let viewing = null;
+function openViewer(p) { viewing = p; $('#v-img').src = p.url; $('#viewer').classList.add('open'); }
+$('#v-close').addEventListener('click', () => $('#viewer').classList.remove('open'));
+$('#v-save').addEventListener('click', async () => {
+  if (!viewing) return;
+  const file = new File([viewing.blob], viewing.name, { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); markSaved([viewing]); } catch (_) {}
+  } else { downloadBlob(viewing.blob, viewing.name); markSaved([viewing]); toast('保存したよ ♡', 1400); }
+});
+$('#v-del').addEventListener('click', () => {
+  if (!viewing) return;
+  if (!viewing.saved && !confirm('まだ保存していない写真です。削除しますか？')) return;
+  removePhoto(viewing); viewing = null;
+  $('#viewer').classList.remove('open'); refreshUI();
+});
+
+// ---- Beauty controls UI ----
 const fmt = (c, val) => (c.min < 0 && val > 0 ? '+' : '') + val;
 function markPreset() {
-  document.querySelectorAll('#presets .chip').forEach(x => x.classList.toggle('on', x.dataset.p === curPreset));
+  document.querySelectorAll('#presets .pz[data-p]').forEach(x => x.classList.toggle('on', x.dataset.p === curPreset));
+  $('#b-tune').classList.toggle('on', $('#sliders').classList.contains('open') || !curPreset);
 }
 let curGroup = 'skin';
 function buildSliders() {
@@ -718,7 +988,7 @@ function buildSliders() {
     const lab = document.createElement('label'); lab.htmlFor = 'r-' + c.k; lab.textContent = c.label;
     const inp = document.createElement('input'); inp.type = 'range'; inp.id = 'r-' + c.k;
     inp.min = c.min ?? 0; inp.max = c.max ?? 100; inp.value = S[c.k];
-    const out = document.createElement('output'); out.id = 'o-' + c.k; out.textContent = fmt(c, S[c.k]);
+    const out = document.createElement('output'); out.textContent = fmt(c, S[c.k]);
     inp.addEventListener('input', () => {
       S[c.k] = +inp.value; out.textContent = fmt(c, S[c.k]);
       curPreset = null; markPreset(); persist();
@@ -737,60 +1007,57 @@ document.querySelectorAll('.stab').forEach(b => b.addEventListener('click', () =
 $('#b-sreset').addEventListener('click', () => {
   for (const c of CTRL.filter(c => c.g === curGroup)) S[c.k] = 0;
   curPreset = null; syncSliders(); persist();
-  toast('このタブの補正を 0 に戻しました', 1400);
 });
-document.querySelectorAll('#presets .chip').forEach(c => {
+document.querySelectorAll('#presets .pz[data-p]').forEach(c => {
   c.addEventListener('click', () => {
     const p = PRESETS[c.dataset.p]; if (!p) return;
     Object.assign(S, p); curPreset = c.dataset.p; syncSliders(); persist();
-    toast(c.textContent.trim() + ' に切り替えました', 1400);
   });
 });
+$('#b-tune').addEventListener('click', () => { $('#sliders').classList.toggle('open'); markPreset(); });
 
-$('#b-start').addEventListener('click', startCamera);
-$('#shutter').addEventListener('click', triggerShutter);
-$('#b-tune').addEventListener('click', () => {
-  const sl = $('#sliders'); sl.classList.toggle('open');
-  $('#b-tune').classList.toggle('on', sl.classList.contains('open'));
+// ---- Top bar ----
+function syncTop() {
+  $('#b-ratio').textContent = S.ratio;
+  $('#timer-lb').textContent = S.timer ? `${S.timer}s` : '';
+  $('#b-timer').classList.toggle('on', S.timer > 0);
+  $('#b-sound').classList.toggle('on', prefs.sound);
+  $('#snd-wave').style.display = prefs.sound ? '' : 'none';
+  $('#snd-x').style.display = prefs.sound ? 'none' : '';
+}
+$('#b-ratio').addEventListener('click', () => {
+  S.ratio = RATIOS[(RATIOS.indexOf(S.ratio) + 1) % RATIOS.length];
+  prefs.ratio = S.ratio; savePrefs(); syncTop(); applyRatioStyle();
 });
+$('#b-timer').addEventListener('click', () => {
+  S.timer = TIMERS[(TIMERS.indexOf(S.timer) + 1) % TIMERS.length];
+  prefs.timer = S.timer; savePrefs(); syncTop();
+});
+$('#b-sound').addEventListener('click', () => { prefs.sound = !prefs.sound; savePrefs(); syncTop(); unlockAudio(); });
+
+const bf = $('#b-before');
+const setBefore = v => { S.before = v; bf.classList.toggle('on', v); };
+bf.addEventListener('pointerdown', e => { try { bf.setPointerCapture(e.pointerId); } catch (_) {} setBefore(true); });
+bf.addEventListener('pointerup', () => setBefore(false));
+bf.addEventListener('pointercancel', () => setBefore(false));
+bf.addEventListener('contextmenu', e => e.preventDefault());
+
+$('#b-start').addEventListener('click', () => { unlockAudio(); startCamera(); });
 $('#b-flip').addEventListener('click', () => {
   S.facing = S.facing === 'user' ? 'environment' : 'user';
   smoothPts = null; startCamera();
 });
-$('#b-ratio').addEventListener('click', () => {
-  S.ratio = RATIOS[(RATIOS.indexOf(S.ratio) + 1) % RATIOS.length];
-  $('#b-ratio').textContent = S.ratio; applyRatioStyle();
-});
-$('#b-timer').addEventListener('click', () => {
-  S.timer = TIMERS[(TIMERS.indexOf(S.timer) + 1) % TIMERS.length];
-  $('#b-timer').textContent = S.timer ? `タイマー ${S.timer}秒` : 'タイマー OFF';
-  $('#b-timer').classList.toggle('on', S.timer > 0);
-});
 
-const bf = $('#b-before');
-const setBefore = v => { S.before = v; bf.classList.toggle('on', v); };
-bf.addEventListener('pointerdown', () => setBefore(true));
-bf.addEventListener('pointerup', () => setBefore(false));
-bf.addEventListener('pointercancel', () => setBefore(false));
-bf.addEventListener('pointerleave', () => setBefore(false));
-
-$('#thumb-btn').addEventListener('click', () => {
-  if (!S.lastUrl) return;
-  $('#m-img').src = S.lastUrl; $('#modal').classList.add('open');
-});
-$('#m-close').addEventListener('click', () => $('#modal').classList.remove('open'));
-$('#m-save').addEventListener('click', () => { if (S.lastBlob) { saveBlob(S.lastBlob, S.lastName); toast('保存しました'); } });
-$('#m-share').addEventListener('click', async () => {
-  if (!S.lastBlob) return;
-  const file = new File([S.lastBlob], S.lastName, { type: 'image/jpeg' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'BeautiestCam' }); } catch (_) {}
-  } else {
-    toast('このブラウザでは共有機能に対応していません');
-  }
-});
+// restore photos kept from earlier sessions
+DB.all().then(list => {
+  if (!list) return;
+  list.sort((a, b) => b.t - a.t);
+  for (const r of list) photos.push({ ...r, url: URL.createObjectURL(r.blob) });
+  refreshUI();
+}).catch(() => {});
 
 applyRatioStyle();
+syncTop();
 syncSliders();
 </script>
 </body>
