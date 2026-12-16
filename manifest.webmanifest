@@ -1,6 +1,6 @@
 {
-  "name": "BeautyCam - リアルタイム美顔カメラ",
-  "short_name": "BeautyCam",
+  "name": "BeautiestCam - リアルタイム美顔カメラ",
+  "short_name": "BeautiestCam",
   "description": "リアルタイム美顔補正つきWebカメラアプリ。シャッターを押すだけでおすすめの美顔効果をかけて端末に自動保存。",
   "start_url": "./",
   "scope": "./",
