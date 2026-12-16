@@ -1,0 +1,19 @@
+{
+  "name": "BeautyCam - リアルタイム美顔カメラ",
+  "short_name": "BeautyCam",
+  "description": "リアルタイム美顔補正つきWebカメラアプリ。シャッターを押すだけでおすすめの美顔効果をかけて端末に自動保存。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090c",
+  "theme_color": "#09090c",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
