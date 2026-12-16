@@ -51,7 +51,8 @@ button{background:none;border:0;padding:0;cursor:pointer}
 #bottom{position:relative;z-index:10;background:linear-gradient(to top,rgba(9,9,12,.96) 65%,rgba(9,9,12,.78) 92%,rgba(9,9,12,0));padding:10px 14px max(16px,env(safe-area-inset-bottom,16px));display:flex;flex-direction:column;gap:10px}
 
 /* Preset chips */
-.presets{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 0;justify-content:center}
+.presets{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 0}
+.presets>:first-child{margin-left:auto}.presets>:last-child{margin-right:auto}
 .presets::-webkit-scrollbar{display:none}
 .chip{flex:none;height:32px;padding:0 13px;border-radius:16px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);font-size:12.5px;font-weight:600;color:var(--t2);transition:transform .08s,background .15s,color .15s}
 .chip:active{transform:scale(.95)}
@@ -565,11 +566,19 @@ async function startCamera() {
   }
 }
 
+// Size the preview to the exact crop that will be saved (center crop via object-fit: cover)
 function applyRatioStyle() {
-  if (S.ratio === '1:1') { canvas.style.aspectRatio = '1 / 1'; canvas.style.height = 'auto'; canvas.style.maxHeight = '100%'; }
-  else if (S.ratio === '3:4') { canvas.style.aspectRatio = '3 / 4'; canvas.style.height = '100%'; canvas.style.maxHeight = '100%'; }
-  else { canvas.style.aspectRatio = ''; canvas.style.height = '100%'; canvas.style.maxHeight = '100%'; }
+  const stage = $('#stage');
+  const W = stage.clientWidth, H = stage.clientHeight;
+  if (!W || !H) return;
+  const ar = S.ratio === '1:1' ? 1 : S.ratio === '3:4' ? 3 / 4 : 9 / 16;
+  let w = W, h = W / ar;
+  if (h > H) { h = H; w = H * ar; }
+  canvas.style.width = Math.round(w) + 'px';
+  canvas.style.height = Math.round(h) + 'px';
 }
+window.addEventListener('resize', applyRatioStyle);
+window.addEventListener('orientationchange', () => setTimeout(applyRatioStyle, 200));
 
 // ---- Capture & Auto-save ----
 function saveBlob(blob, filename) {
