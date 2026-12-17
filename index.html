@@ -84,6 +84,8 @@ svg{display:block}
 #srows{display:flex;flex-direction:column;gap:0;max-height:30vh;overflow-y:auto}
 .shint{font-size:10.5px;color:var(--ink2);margin-top:-6px;padding-left:84px}
 .srow{display:grid;grid-template-columns:74px 1fr 34px;align-items:center;gap:10px;font-size:12.5px;font-weight:700}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 2px;padding:8px 10px;border-radius:14px;background:#fff;border:1px solid #f6dbe8;font-size:12.5px;font-weight:700}
+.prow small{display:block;color:var(--ink2);font-size:10.5px;margin-top:2px}
 .srow output{text-align:right;font-variant-numeric:tabular-nums;color:var(--pink);font-size:12.5px}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:34px;background:transparent;margin:0}
 input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#ffc4dd,#d9c8ff)}
@@ -248,7 +250,7 @@ const statusEl = $('#status'), toastEl = $('#toast');
 
 // Beauty controls. min<0 means bipolar (0 = no change).
 const CTRL = [
-  { k: 'smooth', g: 'skin',  label: '美肌' },
+  { k: 'smooth', g: 'skin',  label: '美肌', max: 150, hint: '100より上は「やりすぎ」級のつるつる肌' },
   { k: 'tone',   g: 'skin',  label: '明るさ' },
   { k: 'even',   g: 'skin',  label: 'くすみ補正' },
   { k: 'slim',   g: 'shape', label: 'Vライン', hint: 'フェイスラインを内側へ' },
@@ -300,18 +302,20 @@ void main(){
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const FS_PASS1 = `#version 300 es
-precision highp float;
-in vec2 vUv;
-out vec4 oCol;
-uniform sampler2D uTex;
-uniform vec2 uTexSize;
-uniform float uMirror;
-uniform float uSmooth;
-uniform float uAspect;
+// Shared warp code. The face-reshape displacement field d is computed per pixel as before, then a
+// smooth "background correction" field is subtracted: it equals d out in the background and fades to 0
+// at the person's silhouette (person = face, hair, neck, body from a segmentation mask). The person is
+// reshaped fully, the background stays put, and the change is absorbed in a band just outside the
+// silhouette. The correction is built on a coarse grid on the CPU and blurred, so its slope stays small
+// and the band never folds. (Layer-aware warp in the spirit of Shih et al. "Distortion-Free Wide-Angle
+// Portraits on Camera Phones", reduced to one texture lookup per pixel so it runs every frame.)
+const WARP_GLSL = `
 uniform int uNW;
 uniform vec4 uWA[20];
 uniform vec4 uWB[20];
+uniform sampler2D uMask;   // R: person mask (for limiting skin smoothing to people)
+uniform sampler2D uCorr;   // RG: background correction field (aspect-space units)
+uniform float uProtect;    // 0: off, 1: person mask, 2: face-ellipse fallback (mask not ready)
 
 vec2 warp(vec2 uv){
   vec2 q = vec2(uv.x * uAspect, uv.y);
@@ -327,8 +331,21 @@ vec2 warp(vec2 uv){
       else d += v * A.z * f;
     }
   }
+  if(uProtect > 0.5) d -= texture(uCorr, uv).xy;
   return clamp(uv + vec2(d.x / uAspect, d.y), 0.0, 1.0);
 }
+`;
+
+const FS_PASS1 = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 oCol;
+uniform sampler2D uTex;
+uniform vec2 uTexSize;
+uniform float uMirror;
+uniform float uSmooth;
+uniform float uAspect;
+${WARP_GLSL}
 
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
 
@@ -338,7 +355,8 @@ void main(){
   vec3 c = texture(uTex, wuv).rgb;
   if(uSmooth <= 0.001){ oCol = vec4(c, 1.0); return; }
 
-  float smx = uSmooth * (1.0 + 1.3 * uSmooth * uSmooth);
+  float smb = min(uSmooth, 1.0);
+  float smx = smb * (1.0 + 1.3 * smb * smb);
   float rad = 2.0 + 5.5 * smx;
   float sigR = 0.06 + 0.08 * smx;
   float y0 = luma(c);
@@ -368,26 +386,7 @@ uniform vec2 uTexSize;
 uniform float uMirror;
 uniform vec4 uBeauty; // x:smooth, y:tone, z:even, w:before
 uniform float uAspect;
-uniform int uNW;
-uniform vec4 uWA[20];
-uniform vec4 uWB[20];
-
-vec2 warp(vec2 uv){
-  vec2 q = vec2(uv.x * uAspect, uv.y);
-  vec2 d = vec2(0.0);
-  for(int i=0;i<20;i++){
-    if(i>=uNW) break;
-    vec4 A = uWA[i], B = uWB[i];
-    vec2 v = q - A.xy;
-    float r2 = dot(v, v) / (B.x * B.x);
-    if(r2 < 1.0){
-      float f = (1.0 - r2); f *= f;
-      if(B.y < 0.5) d -= A.zw * f;
-      else d += v * A.z * f;
-    }
-  }
-  return clamp(uv + vec2(d.x / uAspect, d.y), 0.0, 1.0);
-}
+${WARP_GLSL}
 
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
 
@@ -411,9 +410,12 @@ void main(){
   vec3 p1 = texture(uPass1, vUv).rgb;
 
   float sm = uBeauty.x, tn = uBeauty.y, ev = uBeauty.z;
+  // 0..100 on the slider = the bilateral filter as before; 100..150 = an extra "airbrush" layer
+  float smb = min(sm, 1.0);
+  float ex = clamp((sm - 0.85) / 0.65, 0.0, 1.0);
   vec3 bl = p1;
   if(sm > 0.001){
-    float smx = sm * (1.0 + 1.3 * sm * sm);
+    float smx = smb * (1.0 + 1.3 * smb * smb);
     float rad = 2.0 + 5.5 * smx;
     float sigR = 0.06 + 0.08 * smx;
     float y0 = luma(p1);
@@ -433,10 +435,31 @@ void main(){
   }
 
   float sk = skinMask(orig);
+  // only smooth skin that belongs to a person (beige walls, wood, etc. stay sharp)
+  if(uProtect > 0.5 && uProtect < 1.5) sk *= smoothstep(0.25, 0.6, texture(uMask, wuv).r);
   // Subtle detail preservation so skin looks natural, not plastic
   vec3 fine = orig - bl;
   // keep less fine texture and blend harder as the slider goes up
-  vec3 col = mix(orig, bl + fine * mix(0.32, 0.08, sm * sm), min(1.0, sk * sm * (0.8 + 0.5 * sm * sm)));
+  vec3 col = mix(orig, bl + fine * mix(0.32, 0.08, smb * smb) * (1.0 - ex), min(1.0, sk * smb * (0.8 + 0.5 * smb * smb) * (1.0 + ex)));
+
+  // "やりすぎ" airbrush: pull skin toward a wide low-pass (mipmap) of itself. A luma gate keeps
+  // eyes, brows, nostrils and the hairline from melting into the skin.
+  if(ex > 0.001){
+    // sized relative to the frame, so the look is the same at 720p and at 1440p
+    float lod = clamp(log2(min(uTexSize.x, uTexSize.y) / 120.0), 2.0, 4.5);
+    vec2 o = vec2(0.011 * min(uTexSize.x, uTexSize.y)) / uTexSize;
+    vec3 L = textureLod(uOrig, wuv, lod).rgb * 0.36;
+    L += textureLod(uOrig, wuv + vec2(o.x, 0.0), lod).rgb * 0.16;
+    L += textureLod(uOrig, wuv - vec2(o.x, 0.0), lod).rgb * 0.16;
+    L += textureLod(uOrig, wuv + vec2(0.0, o.y), lod).rgb * 0.16;
+    L += textureLod(uOrig, wuv - vec2(0.0, o.y), lod).rgb * 0.16;
+    float dl = luma(L) - luma(col);
+    float gate = exp(-(dl * dl) / (2.0 * 0.055 * 0.055));
+    vec3 air = mix(bl, L, 0.65);
+    col = mix(col, air, min(1.0, sk * gate * ex * 1.1));
+    // porcelain glow
+    col = mix(col, col + (1.0 - col) * 0.14, sk * ex * 0.6);
+  }
 
   // Evenness & redness reduction
   if(ev > 0.001){
@@ -487,7 +510,13 @@ function initTex(tex) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }
-if (gl) { initTex(vidTex); initTex(fboTex); }
+const maskTex = gl ? gl.createTexture() : null;
+if (gl) {
+  initTex(vidTex); initTex(fboTex); initTex(maskTex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, 1, 1, 0, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array([255, 255]));
+}
 
 function ensureFbo(w, h) {
   if (fboW === w && fboH === h) return;
@@ -503,6 +532,9 @@ function ensureFbo(w, h) {
 // ---- MediaPipe Face Landmarker (VIDEO mode, optional realtime face tracking) ----
 let faceLandmarker = null, faceReady = false, lastVideoTime = -1;
 let smoothPts = null;
+// Person segmentation (for keeping the background straight while the face is reshaped)
+let segmenter = null, segReady = false, maskOK = false, segFrame = 0, maskW = 0, maskH = 0;
+let maskEma = null, maskTmp = null, maskBytes = null, maskDil = null, faceFrac = 0.3; // face width / frame width
 
 async function initFaceModel() {
   try {
@@ -519,20 +551,179 @@ async function initFaceModel() {
     });
     faceReady = true;
     setStatus('✨ リアルタイム美顔 ON（顔追従アクティブ）');
+    initSegmenter(vision, fileset);
   } catch (e) {
     console.warn('FaceLandmarker fallback:', e);
     setStatus('✨ リアルタイム美肌 ON（オフラインモード）');
   }
 }
 
+async function initSegmenter(vision, fileset) {
+  try {
+    segmenter = await vision.ImageSegmenter.createFromOptions(fileset, {
+      baseOptions: {
+        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite',
+        delegate: 'GPU'
+      },
+      runningMode: 'VIDEO',
+      outputConfidenceMasks: true,
+      outputCategoryMask: false
+    });
+    segReady = true;
+  } catch (e) {
+    console.warn('ImageSegmenter unavailable, using face-ellipse protection:', e);
+  }
+}
+
+// Box blur (in place via tmp), used twice for a soft falloff band around the person.
+function boxBlur(src, dst, w, h, r) {
+  const inv = 1 / (2 * r + 1);
+  for (let y = 0; y < h; y++) {
+    const row = y * w; let acc = 0;
+    for (let x = -r; x <= r; x++) acc += src[row + Math.min(w - 1, Math.max(0, x))];
+    for (let x = 0; x < w; x++) {
+      dst[row + x] = acc * inv;
+      acc += src[row + Math.min(w - 1, x + r + 1)] - src[row + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let y = -r; y <= r; y++) acc += dst[Math.min(h - 1, Math.max(0, y)) * w + x];
+    for (let y = 0; y < h; y++) {
+      src[y * w + x] = acc * inv;
+      acc += dst[Math.min(h - 1, y + r + 1) * w + x] - dst[Math.max(0, y - r) * w + x];
+    }
+  }
+}
+
+// Two-pass chamfer distance transform (3-4 weights): distance to the nearest person pixel.
+function chamfer(m, D, w, h) {
+  const BIG = 1e6;
+  for (let i = 0; i < w * h; i++) D[i] = m[i] > 0.5 ? 0 : BIG;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; let d = D[i]; if (!d) continue;
+    if (x > 0) d = Math.min(d, D[i - 1] + 1);
+    if (y > 0) {
+      d = Math.min(d, D[i - w] + 1);
+      if (x > 0) d = Math.min(d, D[i - w - 1] + 1.4142);
+      if (x < w - 1) d = Math.min(d, D[i - w + 1] + 1.4142);
+    }
+    D[i] = d;
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x; let d = D[i]; if (!d) continue;
+    if (x < w - 1) d = Math.min(d, D[i + 1] + 1);
+    if (y < h - 1) {
+      d = Math.min(d, D[i + w] + 1);
+      if (x < w - 1) d = Math.min(d, D[i + w + 1] + 1.4142);
+      if (x > 0) d = Math.min(d, D[i + w - 1] + 1.4142);
+    }
+    D[i] = d;
+  }
+}
+
+function updateMask(m) {
+  // the mask comes back at camera resolution; work on a small copy (it gets blurred anyway)
+  const sw = m.width, sh = m.height, src = m.getAsFloat32Array();
+  const w = Math.min(sw, 160), h = Math.max(1, Math.round(sh * w / sw));
+  const a = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(sh - 1, Math.floor((y + 0.5) * sh / h)) * sw;
+    for (let x = 0; x < w; x++) a[y * w + x] = src[sy + Math.min(sw - 1, Math.floor((x + 0.5) * sw / w))];
+  }
+  if (w !== maskW || h !== maskH || !maskEma) {
+    maskW = w; maskH = h;
+    maskEma = new Float32Array(a); maskTmp = new Float32Array(w * h);
+    maskBytes = new Uint8Array(w * h * 2);
+  } else {
+    for (let i = 0; i < a.length; i++) maskEma[i] += (a[i] - maskEma[i]) * 0.6; // temporal smoothing
+  }
+  // distance (in mask pixels) from each background pixel to the person silhouette
+  if (!maskDil || maskDil.length !== w * h) maskDil = new Float32Array(w * h);
+  chamfer(maskEma, maskDil, w, h);
+  for (let i = 0; i < w * h; i++) {
+    maskBytes[i * 2] = Math.min(255, maskEma[i] * 255);
+    maskBytes[i * 2 + 1] = Math.min(255, maskDil[i] * 8);
+  }
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, w, h, 0, gl.RG, gl.UNSIGNED_BYTE, maskBytes);
+  gl.activeTexture(gl.TEXTURE0);
+  maskOK = true;
+}
+
+// ---- Background correction field (coarse grid, CPU) ----
+const CG = 64; // grid columns
+let corrTex = null, corrBuf = null, corrX = null, corrY = null, corrT = null, corrGH = 0;
+function buildCorr(n, WA, WB, asp, face, ax) {
+  const gw = CG, gh = Math.max(8, Math.round(CG / asp));
+  if (gh !== corrGH) {
+    corrGH = gh; corrBuf = new Float32Array(gw * gh * 2);
+    corrX = new Float32Array(gw * gh); corrY = new Float32Array(gw * gh); corrT = new Float32Array(gw * gh);
+  }
+  const sd0 = -ax[1], sd1 = ax[0];
+  const toMask = maskOK && maskDil ? asp / maskW : 0; // mask pixel -> aspect-space units (mask is in uv)
+  let maxD = 0;
+  for (let j = 0; j < gh; j++) {
+    const v = (j + 0.5) / gh;
+    for (let i = 0; i < gw; i++) {
+      const u = (i + 0.5) / gw, qx = u * asp, qy = v;
+      let dx = 0, dy = 0;
+      for (let k = 0; k < n; k++) {
+        const vx = qx - WA[k*4], vy = qy - WA[k*4+1], R = WB[k*4];
+        const r2 = (vx * vx + vy * vy) / (R * R);
+        if (r2 >= 1) continue;
+        let f = 1 - r2; f *= f;
+        if (WB[k*4+1] < 0.5) { dx -= WA[k*4+2] * f; dy -= WA[k*4+3] * f; }
+        else { dx += vx * WA[k*4+2] * f; dy += vy * WA[k*4+2] * f; }
+      }
+      // distance from the person's silhouette (0 on the person)
+      const rx = qx - face[0], ry = qy - face[1];
+      const ef = Math.hypot((rx * sd0 + ry * sd1) / face[2], (rx * ax[0] + ry * ax[1]) / face[3]);
+      let dist;
+      if (toMask) {
+        const mx = Math.min(maskW - 1, Math.floor(u * maskW)), my = Math.min(maskH - 1, Math.floor(v * maskH));
+        dist = maskDil[my * maskW + mx] * toMask;
+      } else {
+        // no mask yet: treat a generous head ellipse as the person
+        dist = Math.max(0, ef - 1.3) * face[2];
+      }
+      // the face itself is always reshaped, even if the mask lags behind a quick head turn
+      if (ef < 0.8) dist = 0;
+      const id = j * gw + i;
+      corrX[id] = dx; corrY[id] = dy; corrT[id] = dist;
+      if (dist > 0) maxD = Math.max(maxD, Math.hypot(dx, dy));
+    }
+  }
+  // Ramp from "free" at the silhouette to "pinned" over a band 1.6x the largest background shift:
+  // the band's slope stays below ~0.6, so it can never fold, and weak settings get a thin band.
+  const B = Math.max(1.6 * maxD, 1.5 * asp / gw);
+  for (let k = 0; k < gw * gh; k++) {
+    let t = Math.min(1, corrT[k] / B); t = t * t * (3 - 2 * t);
+    corrX[k] *= t; corrY[k] *= t;
+  }
+  // light smoothing hides the grid's blockiness
+  boxBlur(corrX, corrT, gw, gh, 1); boxBlur(corrY, corrT, gw, gh, 1);
+  for (let k = 0; k < gw * gh; k++) { corrBuf[k * 2] = corrX[k]; corrBuf[k * 2 + 1] = corrY[k]; }
+  if (!corrTex) { corrTex = gl.createTexture(); initTex(corrTex); }
+  gl.activeTexture(gl.TEXTURE3);
+  gl.bindTexture(gl.TEXTURE_2D, corrTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, gw, gh, 0, gl.RG, gl.FLOAT, corrBuf);
+  gl.activeTexture(gl.TEXTURE0);
+}
+
+const SHAPE_KEYS = ['slim', 'size', 'len', 'chin', 'cheek', 'eye', 'eyedist', 'nose', 'mouth'];
+const FACE0 = new Float32Array([0.5, 0.5, 0.2, 0.25]), AX0 = new Float32Array([0, 1]);
+
 function buildWarps(pts, asp) {
   const MAXW = 20;
   const WA = new Float32Array(MAXW * 4), WB = new Float32Array(MAXW * 4);
   let n = 0;
-  if (!pts || S.before) return { n, WA, WB };
+  const res = { n, WA, WB, face: FACE0, ax: AX0 };
+  if (!pts || S.before) return res;
   const v = k => S[k] / 100;
   const on = k => Math.abs(S[k]) > 0.5;
-  if (!['slim', 'size', 'len', 'chin', 'cheek', 'eye', 'eyedist', 'nose', 'mouth'].some(on)) return { n, WA, WB };
+  if (!SHAPE_KEYS.some(on)) return res;
 
   const P = i => [pts[i].x * asp, pts[i].y];
   const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -542,6 +733,8 @@ function buildWarps(pts, asp) {
   // face axes, so tilted heads are handled: "down" runs forehead -> chin, "side" runs left -> right cheek
   const down = [(chin[0] - top[0]) / faceH, (chin[1] - top[1]) / faceH];
   const side = [(rCheek[0] - lCheek[0]) / (faceW || 1e-3), (rCheek[1] - lCheek[1]) / (faceW || 1e-3)];
+  faceFrac = Math.min(1, faceW / asp);
+  const face = new Float32Array([(top[0] + chin[0]) / 2, (top[1] + chin[1]) / 2, faceW * 0.52, faceH * 0.56]);
   const toward = (p, c) => { const dx = c[0] - p[0], dy = c[1] - p[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
 
   // push: content around pt moves by (tx, ty). scale: k < 0 enlarges, k > 0 shrinks.
@@ -605,7 +798,7 @@ function buildWarps(pts, asp) {
     const u = P(13), lo = P(14), mc = [(u[0] + lo[0]) / 2, (u[1] + lo[1]) / 2], mw = dist(P(61), P(291));
     scale(mc, -v('mouth') * 0.3, mw * 0.85);
   }
-  return { n, WA, WB };
+  return { n, WA, WB, face, ax: new Float32Array(down) };
 }
 
 function renderLoop() {
@@ -634,15 +827,43 @@ function renderLoop() {
         smoothPts = null;
       }
     } catch (_) {}
+    // segmentation is costlier, so refresh the person mask every 3rd camera frame
+    const needSeg = prefs.protect && !S.before && (S.smooth > 0.5 || SHAPE_KEYS.some(k => Math.abs(S[k]) > 0.5));
+    if (segReady && needSeg && (segFrame++ % 3) === 0) {
+      try {
+        segmenter.segmentForVideo(vid, performance.now(), r => {
+          const ms = r.confidenceMasks;
+          if (ms && ms.length) updateMask(ms[ms.length - 1]);
+        });
+      } catch (e) { console.warn(e); }
+    }
   }
 
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, vidTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
+  // the "やりすぎ" airbrush layer reads a mipmapped (low-pass) copy of the frame
+  const airbrush = S.smooth > 85 && !S.before;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, airbrush ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  if (airbrush) gl.generateMipmap(gl.TEXTURE_2D);
 
   const asp = vw / vh;
   const mirror = S.facing === 'user' ? 1.0 : 0.0;
-  const { n, WA, WB } = buildWarps(smoothPts, asp);
+  const { n, WA, WB, face, ax } = buildWarps(smoothPts, asp);
+  const protect = !prefs.protect ? 0 : maskOK ? 1 : 2;
+  const useCorr = protect > 0 && n > 0;
+  if (useCorr) buildCorr(n, WA, WB, asp, face, ax);
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, maskTex);
+  gl.activeTexture(gl.TEXTURE0);
+  const setWarpUniforms = prog => {
+    gl.uniform1i(gl.getUniformLocation(prog, 'uNW'), n);
+    gl.uniform4fv(gl.getUniformLocation(prog, 'uWA'), WA);
+    gl.uniform4fv(gl.getUniformLocation(prog, 'uWB'), WB);
+    gl.uniform1i(gl.getUniformLocation(prog, 'uMask'), 2);
+    gl.uniform1i(gl.getUniformLocation(prog, 'uCorr'), 3);
+    gl.uniform1f(gl.getUniformLocation(prog, 'uProtect'), protect);
+  };
 
   // Pass 1 -> FBO
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -653,9 +874,7 @@ function renderLoop() {
   gl.uniform1f(gl.getUniformLocation(prog1, 'uMirror'), mirror);
   gl.uniform1f(gl.getUniformLocation(prog1, 'uSmooth'), S.before ? 0 : S.smooth / 100);
   gl.uniform1f(gl.getUniformLocation(prog1, 'uAspect'), asp);
-  gl.uniform1i(gl.getUniformLocation(prog1, 'uNW'), n);
-  gl.uniform4fv(gl.getUniformLocation(prog1, 'uWA'), WA);
-  gl.uniform4fv(gl.getUniformLocation(prog1, 'uWB'), WB);
+  setWarpUniforms(prog1);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 
   // Pass 2 -> Screen
@@ -670,9 +889,7 @@ function renderLoop() {
   gl.uniform1f(gl.getUniformLocation(prog2, 'uMirror'), mirror);
   gl.uniform4f(gl.getUniformLocation(prog2, 'uBeauty'), S.smooth / 100, S.tone / 100, S.even / 100, S.before ? 1.0 : 0.0);
   gl.uniform1f(gl.getUniformLocation(prog2, 'uAspect'), asp);
-  gl.uniform1i(gl.getUniformLocation(prog2, 'uNW'), n);
-  gl.uniform4fv(gl.getUniformLocation(prog2, 'uWA'), WA);
-  gl.uniform4fv(gl.getUniformLocation(prog2, 'uWB'), WB);
+  setWarpUniforms(prog2);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
@@ -725,7 +942,7 @@ function setStatus(msg) {
 // in-app album and save them to Photos in one go through the share sheet ("N枚の画像を保存").
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const PREF_KEY = 'beautiest-prefs';
-const prefs = { sound: true, autoDL: !IS_IOS, timer: 0, ratio: '3:4', tipped: false };
+const prefs = { sound: true, autoDL: !IS_IOS, timer: 0, ratio: '3:4', tipped: false, protect: true };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (_) {}
 const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (_) {} };
 S.timer = TIMERS.includes(prefs.timer) ? prefs.timer : 0;
@@ -997,6 +1214,19 @@ function buildSliders() {
     row.append(lab, inp, out); box.appendChild(row);
     if (c.hint) { const h = document.createElement('div'); h.className = 'shint'; h.textContent = c.hint; box.appendChild(h); }
   }
+  if (curGroup === 'shape') {
+    const row = document.createElement('div'); row.className = 'prow';
+    const t = document.createElement('div');
+    t.innerHTML = '背景のゆがみ防止<small>顔と髪だけを補正して、まわりの壁や線を曲げない</small>';
+    const sw = document.createElement('button'); sw.type = 'button'; sw.className = 'sw' + (prefs.protect ? ' on' : '');
+    sw.setAttribute('aria-label', '背景のゆがみ防止');
+    sw.addEventListener('click', () => {
+      prefs.protect = !prefs.protect; savePrefs(); sw.classList.toggle('on', prefs.protect);
+      if (!prefs.protect) maskOK = false;
+      toast(prefs.protect ? '背景のゆがみ防止 ON' : '背景のゆがみ防止 OFF', 1200);
+    });
+    row.append(t, sw); box.appendChild(row);
+  }
 }
 function syncSliders() { buildSliders(); markPreset(); }
 document.querySelectorAll('.stab').forEach(b => b.addEventListener('click', () => {
@@ -1055,6 +1285,9 @@ DB.all().then(list => {
   for (const r of list) photos.push({ ...r, url: URL.createObjectURL(r.blob) });
   refreshUI();
 }).catch(() => {});
+
+// small hook for automated checks
+window.__bcDebug = () => ({ face: !!smoothPts, seg: segReady, mask: maskOK, maskSize: [maskW, maskH] });
 
 applyRatioStyle();
 syncTop();
