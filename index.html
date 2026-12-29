@@ -67,6 +67,16 @@ html.side .tb>span{display:none}
 .presets{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
 .presets::-webkit-scrollbar{display:none}
 .presets>:first-child{margin-left:auto}.presets>:last-child{margin-right:auto}
+.pcats{display:flex;gap:4px;justify-content:center;overflow-x:auto;scrollbar-width:none}
+.pcats::-webkit-scrollbar{display:none}
+.pcat{flex:none;height:26px;padding:0 11px;border-radius:13px;font-size:12px;font-weight:700;color:var(--ink2);background:#fff;border:1px solid #f6dbe8;position:relative;transition:background .15s,color .15s}
+.pcat.on{background:var(--grad);border-color:transparent;color:#fff}
+.pcat.has:not(.on)::after{content:'';position:absolute;top:3px;right:4px;width:5px;height:5px;border-radius:50%;background:var(--pink)}
+.pdesc{min-height:15px;text-align:center;font-size:11px;color:var(--ink2);line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+.pstr{display:flex;align-items:center;gap:8px;padding:0 6px;font-size:11.5px;font-weight:700;color:var(--ink2)}
+.pstr[hidden]{display:none}
+.pstr input{flex:1}
+.pstr output{width:38px;text-align:right;font-variant-numeric:tabular-nums}
 .pz{flex:none;width:64px;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--ink2);transition:transform .15s var(--pop)}
 .pz:active{transform:scale(.9)}
 .pz i{width:48px;height:48px;border-radius:50%;background:var(--g);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:18px;color:#fff;font-weight:900;box-shadow:inset 0 0 0 3px #fff,0 0 0 2px transparent;transition:box-shadow .2s}
@@ -212,14 +222,10 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
       <div id="srows"></div>
     </div>
 
-    <div class="presets" id="presets">
-      <button class="pz" data-p="auto" type="button"><i style="--g:linear-gradient(135deg,#ff9cc9,#ffc49a)">✦</i>おすすめ</button>
-      <button class="pz" data-p="clear" type="button"><i style="--g:linear-gradient(135deg,#a9e3ff,#d2b8ff)">◇</i>透明感</button>
-      <button class="pz" data-p="glam" type="button"><i style="--g:linear-gradient(135deg,#ff6fa8,#c08bff)">♡</i>盛れ</button>
-      <button class="pz" data-p="natural" type="button"><i style="--g:linear-gradient(135deg,#ffd9b8,#f3b9a0)">○</i>すっぴん風</button>
-      <button class="pz" data-p="off" type="button"><i style="--g:linear-gradient(135deg,#d9d2dc,#b8aebd)">−</i>OFF</button>
-      <button class="pz" id="b-tune" type="button"><i style="--g:linear-gradient(135deg,#ffe36e,#ffb0c8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h14"/><circle cx="9" cy="6" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="8" cy="18" r="2" fill="#fff"/></svg></i>カスタム</button>
-    </div>
+    <div class="pcats" id="pcats" role="tablist" aria-label="プリセットの種類"></div>
+    <div class="presets" id="presets"></div>
+    <div class="pdesc" id="pdesc"></div>
+    <div class="pstr" id="pstr"><span>強さ</span><input type="range" id="r-str" min="0" max="150" step="5" value="100" aria-label="プリセットの強さ"><output id="o-str">100%</output></div>
 
     <div class="shutter-bar">
       <div class="side-l">
@@ -286,19 +292,70 @@ const CTRL = [
 ];
 const ZERO = Object.fromEntries(CTRL.map(c => [c.k, 0]));
 // Presets are deliberately gentle: the recommended look should read as "you, on a good day".
-const PRESETS = {
-  auto:    { ...ZERO, smooth: 32, tone: 10, even: 16, slim: 14, size: 6,  eye: 6,  cheek: 6,  nose: 6 },
-  clear:   { ...ZERO, smooth: 40, tone: 24, even: 28, slim: 12, size: 6,  eye: 6,  cheek: 4,  nose: 4 },
-  glam:    { ...ZERO, smooth: 55, tone: 20, even: 26, slim: 30, size: 12, eye: 18, cheek: 14, nose: 12, len: -6, chin: 4 },
-  natural: { ...ZERO, smooth: 18, tone: 5,  even: 10, slim: 6,  size: 3,  eye: 3 },
-  off:     { ...ZERO },
-};
+// Each one has a purpose (scene / worry / style) and a one-line description shown when picked.
+const PCATS = [['basic', '定番'], ['scene', 'シーン'], ['care', '悩み別'], ['style', 'スタイル']];
+const PLIST = [
+  // 定番
+  { id: 'auto',    c: 'basic', n: 'おすすめ',   i: '✦', g: '#ff9cc9,#ffc49a', d: '迷ったらこれ。「調子のいい日の自分」くらいに自然に',
+    v: { smooth: 32, tone: 10, even: 16, slim: 14, size: 6, eye: 6, cheek: 6, nose: 6 } },
+  { id: 'natural', c: 'basic', n: 'すっぴん風', i: '○', g: '#ffd9b8,#f3b9a0', d: '加工感ゼロ。肌の質感を残してほんのり整える',
+    v: { smooth: 18, tone: 5, even: 10, slim: 6, size: 3, eye: 3 } },
+  { id: 'clear',   c: 'basic', n: '透明感',     i: '◇', g: '#a9e3ff,#d2b8ff', d: 'くすみを飛ばして、明るく澄んだ肌に',
+    v: { smooth: 40, tone: 24, even: 28, slim: 12, size: 6, eye: 6, cheek: 4, nose: 4 } },
+  { id: 'glam',    c: 'basic', n: '盛れ',       i: '♡', g: '#ff6fa8,#c08bff', d: '小顔・大きな目・つるつる肌。しっかり盛りたい日に',
+    v: { smooth: 55, tone: 20, even: 26, slim: 30, size: 12, eye: 18, cheek: 14, nose: 12, len: -6, chin: 4 } },
+  { id: 'off',     c: 'basic', n: 'OFF',        i: '−', g: '#d9d2dc,#b8aebd', d: '補正なし。そのままの見た目で撮る', v: {} },
+  // シーン
+  { id: 'selfie',  c: 'scene', n: '近距離自撮り', i: '◎', g: '#ffb3a7,#ff8fb8', d: 'スマホが近いと鼻や顔の真ん中が大きく写るのを打ち消す',
+    v: { smooth: 30, tone: 8, even: 14, slim: 10, size: 10, nose: 16, len: -6, chin: -4, mouth: -4, eye: 4 } },
+  { id: 'group',   c: 'scene', n: '集合写真',   i: '⁂', g: '#9fd8c8,#a9c8ff', d: '全員に自然にかかる控えめな補正。全員にピントも ON',
+    v: { smooth: 26, tone: 8, even: 14, slim: 8, size: 4, eye: 4 }, groupFocus: true },
+  { id: 'idphoto', c: 'scene', n: '証明写真',   i: '▢', g: '#c9d3e0,#9fb0c6', d: '顔の形は変えずに、肌のムラとくすみだけ整える（就活・プロフィール）',
+    v: { smooth: 20, tone: 6, even: 22 } },
+  { id: 'night',   c: 'scene', n: '夜・室内',   i: '☾', g: '#7f7fd8,#c59cf0', d: '暗い場所のざらつきとくすみを抑えて、顔を明るく',
+    v: { smooth: 48, tone: 30, even: 24, slim: 10, size: 4, eye: 4 } },
+  { id: 'meet',    c: 'scene', n: 'ビデオ通話', i: '▷', g: '#8fd3ff,#9be7c4', d: '顔色を明るく健康的に。形はほぼそのまま（オンライン会議）',
+    v: { smooth: 30, tone: 16, even: 20, slim: 6 } },
+  // 悩み別
+  { id: 'puffy',   c: 'care', n: 'むくみ',     i: '◁', g: '#ffc1d6,#ff9bb0', d: '朝のむくみに。フェイスラインと頬をすっきり',
+    v: { smooth: 28, tone: 8, even: 14, slim: 28, size: 10, cheek: 16, chin: -4 } },
+  { id: 'tired',   c: 'care', n: '寝不足',     i: '☁', g: '#ffe3a3,#ffb9c8', d: '目の下のくすみと顔色の悪さを明るくカバー',
+    v: { smooth: 34, tone: 16, even: 38, eye: 10 } },
+  { id: 'cover',   c: 'care', n: '肌荒れ',     i: '✚', g: '#ffd0c2,#f6a5b9', d: 'ニキビ・肌荒れをしっかりなめらかに。形はそのまま',
+    v: { smooth: 85, tone: 10, even: 32 } },
+  { id: 'round',   c: 'care', n: '丸顔',       i: '●', g: '#ffcfa8,#ffa3c0', d: '頬を引き締めて、少しだけ縦長に見せる',
+    v: { smooth: 28, tone: 8, even: 14, slim: 26, cheek: 18, len: 8, chin: 6, size: 4 } },
+  { id: 'long',    c: 'care', n: '面長',       i: '▮', g: '#c3e6a8,#a8d8ff', d: '顔の縦の長さとあごを短めにして、やわらかい印象に',
+    v: { smooth: 28, tone: 8, even: 14, len: -14, chin: -10, slim: 6, eye: 4 } },
+  // スタイル
+  { id: 'korean',  c: 'style', n: '韓国風',     i: '✧', g: '#ffd1e6,#c9b6ff', d: 'ツヤのある陶器肌に、細い鼻と小さめの口',
+    v: { smooth: 50, tone: 20, even: 30, slim: 20, size: 6, eye: 8, nose: 12, mouth: -6, chin: 4 } },
+  { id: 'baby',    c: 'style', n: '童顔',       i: '❀', g: '#ffe0a8,#ffaad0', d: 'あごを短く、目を大きく、パーツを顔の中心へ',
+    v: { smooth: 45, tone: 14, even: 20, slim: 12, size: 8, len: -12, chin: -10, eye: 18, eyedist: 4, nose: 12, mouth: -8 } },
+  { id: 'mature',  c: 'style', n: '大人っぽ',   i: '◆', g: '#d4a5a5,#a58fc4', d: 'シャープな輪郭とすっと通った鼻筋。目は大きくしない',
+    v: { smooth: 28, tone: 6, even: 18, slim: 22, cheek: 14, len: 4, chin: 6, nose: 10 } },
+  { id: 'puri',    c: 'style', n: 'プリ機',     i: '★', g: '#ff7ac4,#ffb86b', d: 'プリクラのような強めの盛り。目も肌も思いきり',
+    v: { smooth: 100, tone: 32, even: 30, slim: 32, size: 14, eye: 32, nose: 14, chin: -4, mouth: -6 } },
+  { id: 'men',     c: 'style', n: 'メンズ',     i: '▲', g: '#9ab8d8,#7fc8b8', d: '肌のムラだけ整えて輪郭を少しシャープに。盛りすぎない',
+    v: { smooth: 18, tone: 4, even: 20, slim: 8, cheek: 4, chin: 4 } },
+];
+const PRESETS = Object.fromEntries(PLIST.map(p => [p.id, { ...ZERO, ...p.v }]));
+const PBYID = Object.fromEntries(PLIST.map(p => [p.id, p]));
+// a preset at strength k (0〜1.5): every value is scaled and kept inside its slider range
+function presetAt(id, k) {
+  const base = PRESETS[id], o = {};
+  for (const c of CTRL) { const lo = c.min ?? 0, hi = c.max ?? 100; o[c.k] = Math.max(lo, Math.min(hi, Math.round(base[c.k] * k))); }
+  return o;
+}
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem('beautiest-settings') || 'null'); } catch (_) {}
 const S = { ...PRESETS.auto, ...(saved && saved.v), facing: 'user', ratio: '3:4', timer: 0, before: false, running: false };
 let curPreset = saved ? saved.p : 'auto';
+if (curPreset && !PRESETS[curPreset]) curPreset = null;
+let curStr = saved && saved.k != null ? saved.k : 1;
+let curCat = curPreset ? PBYID[curPreset].c : ((saved && saved.c) || 'basic');
 function persist() {
-  try { localStorage.setItem('beautiest-settings', JSON.stringify({ p: curPreset, v: Object.fromEntries(CTRL.map(c => [c.k, S[c.k]])) })); } catch (_) {}
+  try { localStorage.setItem('beautiest-settings', JSON.stringify({ p: curPreset, k: curStr, c: curCat, v: Object.fromEntries(CTRL.map(c => [c.k, S[c.k]])) })); } catch (_) {}
 }
 const RATIOS = ['3:4', '9:16', '1:1'];
 const TIMERS = [0, 3, 5];
@@ -1482,7 +1539,45 @@ $('#v-del').addEventListener('click', () => {
 const fmt = (c, val) => (c.min < 0 && val > 0 ? '+' : '') + val;
 function markPreset() {
   document.querySelectorAll('#presets .pz[data-p]').forEach(x => x.classList.toggle('on', x.dataset.p === curPreset));
-  $('#b-tune').classList.toggle('on', $('#sliders').classList.contains('open') || !curPreset);
+  const tune = $('#b-tune'); if (tune) tune.classList.toggle('on', $('#sliders').classList.contains('open') || !curPreset);
+  const cp = curPreset && PBYID[curPreset];
+  document.querySelectorAll('#pcats .pcat').forEach(x => x.classList.toggle('has', !!cp && cp.c === x.dataset.c));
+  $('#pdesc').textContent = cp ? cp.n + '：' + cp.d : 'カスタム：スライダーで自分好みに調整中';
+  // strength only makes sense for a preset that changes something
+  $('#pstr').hidden = !cp || cp.id === 'off';
+  $('#r-str').value = Math.round(curStr * 100); $('#o-str').textContent = Math.round(curStr * 100) + '%';
+}
+const TUNE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h14"/><circle cx="9" cy="6" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="8" cy="18" r="2" fill="#fff"/></svg>';
+function buildPresets() {
+  const cats = $('#pcats'); cats.textContent = '';
+  for (const [id, name] of PCATS) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pcat' + (id === curCat ? ' on' : '');
+    b.dataset.c = id; b.textContent = name; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', id === curCat);
+    b.addEventListener('click', () => { if (curCat === id) return; curCat = id; persist(); buildPresets(); });
+    cats.appendChild(b);
+  }
+  const row = $('#presets'); row.textContent = '';
+  for (const p of PLIST.filter(p => p.c === curCat)) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pz'; b.dataset.p = p.id; b.title = p.d;
+    const i = document.createElement('i'); i.style.setProperty('--g', 'linear-gradient(135deg,' + p.g + ')'); i.textContent = p.i;
+    b.append(i, p.n);
+    b.addEventListener('click', () => pickPreset(p.id));
+    row.appendChild(b);
+  }
+  const t = document.createElement('button'); t.type = 'button'; t.className = 'pz'; t.id = 'b-tune';
+  t.innerHTML = '<i style="--g:linear-gradient(135deg,#ffe36e,#ffb0c8)">' + TUNE_SVG + '</i>カスタム';
+  t.addEventListener('click', () => { $('#sliders').classList.toggle('open'); markPreset(); });
+  row.appendChild(t);
+  markPreset();
+  const on = row.querySelector('.pz.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  else row.scrollLeft = 0;
+}
+function pickPreset(id) {
+  const p = PBYID[id]; if (!p) return;
+  if (curPreset !== id) curStr = 1;            // a new preset starts at its own strength
+  Object.assign(S, presetAt(id, curStr)); curPreset = id; curCat = p.c;
+  if (p.groupFocus && !prefs.groupFocus) { prefs.groupFocus = true; savePrefs(); focusLast = null; }
+  syncSliders(); persist();
 }
 let curGroup = 'skin';
 function buildSliders() {
@@ -1495,7 +1590,7 @@ function buildSliders() {
     const out = document.createElement('output'); out.textContent = fmt(c, S[c.k]);
     inp.addEventListener('input', () => {
       S[c.k] = +inp.value; out.textContent = fmt(c, S[c.k]);
-      curPreset = null; markPreset(); persist();
+      curPreset = null; curStr = 1; markPreset(); persist();
     });
     inp.addEventListener('dblclick', () => { inp.value = 0; inp.dispatchEvent(new Event('input')); });
     row.append(lab, inp, out); box.appendChild(row);
@@ -1535,15 +1630,15 @@ document.querySelectorAll('.stab').forEach(b => b.addEventListener('click', () =
 }));
 $('#b-sreset').addEventListener('click', () => {
   for (const c of CTRL.filter(c => c.g === curGroup)) S[c.k] = 0;
-  curPreset = null; syncSliders(); persist();
+  curPreset = null; curStr = 1; syncSliders(); persist();
 });
-document.querySelectorAll('#presets .pz[data-p]').forEach(c => {
-  c.addEventListener('click', () => {
-    const p = PRESETS[c.dataset.p]; if (!p) return;
-    Object.assign(S, p); curPreset = c.dataset.p; syncSliders(); persist();
-  });
+$('#r-str').addEventListener('input', e => {
+  if (!curPreset) return;
+  curStr = +e.target.value / 100; Object.assign(S, presetAt(curPreset, curStr));
+  $('#o-str').textContent = e.target.value + '%'; buildSliders(); persist();
 });
-$('#b-tune').addEventListener('click', () => { $('#sliders').classList.toggle('open'); markPreset(); });
+$('#r-str').addEventListener('dblclick', e => { e.target.value = 100; e.target.dispatchEvent(new Event('input')); });
+buildPresets();
 
 // ---- Top bar ----
 function syncTop() {
