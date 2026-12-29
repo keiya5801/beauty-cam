@@ -46,6 +46,7 @@ svg{display:block}
 .tb svg{width:21px;height:21px}
 .tb:active{transform:scale(.88)}
 .tb.on{background:var(--grad);color:#fff;border-color:transparent}
+html.side .tb>span{display:none}
 
 #status{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 54px);left:50%;transform:translateX(-50%);z-index:9;padding:6px 14px;border-radius:16px;background:rgba(255,255,255,.85);color:var(--ink);font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:0 4px 14px rgba(170,90,140,.15);transition:opacity .4s}
 #status.hide{opacity:0}
@@ -53,7 +54,7 @@ svg{display:block}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 
 /* Save pill (when photos are waiting to go to the camera roll) */
-#savepill{position:absolute;left:50%;bottom:14px;z-index:10;transform:translate(-50%,20px) scale(.8);opacity:0;pointer-events:none;height:44px;padding:0 18px 0 14px;border-radius:22px;background:var(--grad);color:#fff;font-weight:900;font-size:14px;display:flex;align-items:center;gap:7px;box-shadow:0 8px 24px rgba(255,120,170,.45);transition:transform .3s var(--pop),opacity .2s}
+#savepill{position:absolute;white-space:nowrap;left:50%;bottom:14px;z-index:10;transform:translate(-50%,20px) scale(.8);opacity:0;pointer-events:none;height:44px;padding:0 18px 0 14px;border-radius:22px;background:var(--grad);color:#fff;font-weight:900;font-size:14px;display:flex;align-items:center;gap:7px;box-shadow:0 8px 24px rgba(255,120,170,.45);transition:transform .3s var(--pop),opacity .2s}
 #savepill.on{opacity:1;pointer-events:auto;transform:translate(-50%,0) scale(1)}
 #savepill:active{transform:translate(-50%,0) scale(.92)}
 #savepill svg{width:20px;height:20px}
@@ -142,8 +143,9 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .sw.on{background:var(--pink)}
 .sw.on::after{transform:translateX(20px)}
 #g-grid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:0 16px 16px;align-content:start}
-.g-item{position:relative;aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:#f6e5ee}
-.g-item img{width:100%;height:100%;object-fit:cover;display:block}
+/* fixed-height cells via padding (Safari mis-sizes aspect-ratio items inside a scrolling grid, so tiles overlapped) */
+.g-item{position:relative;display:block;width:100%;height:0;padding:0 0 133.333%;border-radius:14px;overflow:hidden;background:#f6e5ee}
+.g-item img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .g-item em{position:absolute;left:6px;top:6px;padding:2px 7px;border-radius:9px;background:var(--pink);color:#fff;font-size:10px;font-weight:900;font-style:normal}
 .g-empty{grid-column:1/-1;text-align:center;color:var(--ink2);font-weight:700;padding:60px 0;font-size:14px}
 .sh-foot{padding:10px 16px max(14px,env(safe-area-inset-bottom));display:flex;gap:10px}
@@ -156,7 +158,26 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 #viewer .v-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 16px}
 #viewer img{max-width:100%;max-height:100%;border-radius:22px;box-shadow:0 12px 40px rgba(170,90,140,.25)}
 
-@media (min-width:768px){
+/* Icons turn with the phone (like a native camera) when the screen itself stays upright */
+/* sideways: pills keep their shape, only the icons turn (and the word labels hide) */
+.tb>*,.round-btn,#thumb-btn,.pz i,#countdown{rotate:var(--rot,0deg);transition:rotate .35s cubic-bezier(.3,1.3,.5,1),transform .15s var(--pop),background .2s,color .2s}
+
+/* Landscape phone (rotation lock off): controls move to a column on the right */
+@media (orientation:landscape) and (max-height:600px){
+  #app{flex-direction:row}
+  #stage{padding-left:env(safe-area-inset-left)}
+  #bottom{width:min(330px,44vw);height:100%;border-radius:28px 0 0 28px;box-shadow:-6px 0 30px rgba(190,120,170,.14);padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) 12px;justify-content:center;overflow-y:auto}
+  #srows{max-height:46vh}
+  #topbar{right:0;padding-top:8px}
+  #status{top:60px}
+  #toast{top:100px}
+  #savepill{bottom:10px}
+  .shutter-bar{padding:2px 4px}
+  #shutter{width:72px;height:72px}
+  .sh-top{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  #g-grid{grid-template-columns:repeat(5,1fr);padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+}
+@media (min-width:768px) and (min-height:601px){
   #bottom{max-width:560px;margin:0 auto;width:100%}
 }
 </style>
@@ -169,7 +190,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
     <div id="countdown">3</div>
 
     <div id="topbar">
-      <button class="tb" id="b-ratio" type="button" aria-label="比率">3:4</button>
+      <button class="tb" id="b-ratio" type="button" aria-label="比率"><i id="ratio-lb" style="font-style:normal">3:4</i></button>
       <button class="tb" id="b-timer" type="button" aria-label="セルフタイマー"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg><span id="timer-lb"></span></button>
       <button class="tb" id="b-before" type="button" aria-label="長押しで補正前と比較"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M12 4v16"/><path d="M7 9l2 2-2 2" opacity=".6"/></svg><span>比較</span></button>
       <button class="tb" id="b-sound" type="button" aria-label="シャッター音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path id="snd-wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path id="snd-x" d="M16.5 9.5l5 5M21.5 9.5l-5 5" style="display:none"/></svg></button>
@@ -913,12 +934,57 @@ async function startCamera() {
   }
 }
 
+// ---- Orientation ----
+// The screen may stay portrait (rotation lock) while the phone is held sideways, so the tilt comes from
+// gravity. devRot = how far the phone is turned relative to the screen, in degrees (+90 = turned left).
+const landscapeUI = () => window.innerWidth > window.innerHeight;
+const screenAngle = () => {
+  const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0);
+  return ((a % 360) + 360) % 360;
+};
+let devAngle = 0, gSign = 0, devRot = 0;
+const norm180 = a => { a = ((a % 360) + 540) % 360 - 180; return a === -180 ? 180 : a; };
+function onMotion(e) {
+  const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
+  let x = g.x, y = g.y;
+  if (Math.hypot(x, y) < 4.5) return; // lying flat: keep the last direction
+  // iOS reports these axes with the opposite sign of the spec. Learn it from a clearly upright portrait hold.
+  if (!gSign) { if (!landscapeUI() && Math.abs(y) > 7 && Math.abs(x) < 3) gSign = Math.sign(y); }
+  const sg = gSign || (IS_IOS ? -1 : 1);
+  x *= sg; y *= sg;
+  const th = Math.atan2(x, y) * 180 / Math.PI; // 0 upright, +90 turned left (counter-clockwise)
+  if (Math.abs(norm180(th - devAngle)) > 58) devAngle = norm180(Math.round(th / 90) * 90);
+  updateRot();
+}
+function updateRot() {
+  const r = norm180(devAngle - screenAngle());
+  if (r === devRot) return;
+  devRot = r;
+  document.documentElement.style.setProperty('--rot', devRot + 'deg');
+  document.documentElement.classList.toggle('side', Math.abs(devRot) === 90);
+  syncTop();
+}
+window.addEventListener('devicemotion', onMotion);
+function askMotion() {
+  try {
+    if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {});
+  } catch (_) {}
+}
+const baseAr = () => S.ratio === '1:1' ? 1 : S.ratio === '3:4' ? 3 / 4 : 9 / 16;
+// width/height of the crop on screen: on a landscape screen 3:4 becomes 4:3, 9:16 becomes 16:9
+const screenAr = () => landscapeUI() ? 1 / baseAr() : baseAr();
+// the ratio as the saved photo will read (the phone turned sideways makes it landscape)
+const ratioLabel = () => {
+  const land = landscapeUI() !== (Math.abs(devRot) === 90);
+  const [a, b] = S.ratio.split(':'); return land && a !== b ? `${b}:${a}` : S.ratio;
+};
+
 // Size the preview to the exact crop that will be saved (center crop via object-fit: cover)
 function applyRatioStyle() {
   const stage = $('#stage');
   const W = stage.clientWidth, H = stage.clientHeight;
   if (!W || !H) return;
-  const ar = S.ratio === '1:1' ? 1 : S.ratio === '3:4' ? 3 / 4 : 9 / 16;
+  const ar = screenAr();
   let w = W, h = W / ar;
   if (h > H) { h = H; w = H * ar; }
   canvas.style.width = Math.round(w) + 'px';
@@ -926,7 +992,9 @@ function applyRatioStyle() {
 }
 window.addEventListener('resize', applyRatioStyle);
 if (window.ResizeObserver) new ResizeObserver(() => applyRatioStyle()).observe(document.querySelector('#stage'));
-window.addEventListener('orientationchange', () => setTimeout(applyRatioStyle, 200));
+window.addEventListener('orientationchange', () => setTimeout(() => { applyRatioStyle(); updateRot(); syncTop(); }, 200));
+if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', () => { updateRot(); syncTop(); applyRatioStyle(); });
+window.addEventListener('resize', () => syncTop());
 
 // ---- Status badge (fades out once things are running) ----
 var statusT = 0;
@@ -973,15 +1041,50 @@ const DB = (() => {
   };
 })();
 
-const photos = []; // newest first: { id, t, name, blob, saved, url }
+const photos = []; // newest first: { id, t, name, blob, saved, thumb, url?, turl? }
 const MAX_KEEP = 80;
-const rec = p => ({ id: p.id, t: p.t, name: p.name, blob: p.blob, saved: p.saved });
+const rec = p => ({ id: p.id, t: p.t, name: p.name, blob: p.blob, saved: p.saved, thumb: p.thumb || null });
+
+// ---- Thumbnails ----
+// The album used to put every full-size photo (several MB decoded each) on screen at once, which runs an
+// iPhone out of memory: tiles drew on top of each other and tapping one crashed the tab. Now the album and
+// the corner button show small JPEG thumbnails, and only the viewer opens the full photo.
+const THUMB_W = 240;
+const fullUrl = p => p.url || (p.url = URL.createObjectURL(p.blob));
+function makeThumb(src, cb) {
+  const w = THUMB_W, h = Math.max(1, Math.round(src.height * THUMB_W / src.width));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(src, 0, 0, w, h);
+  c.toBlob(b => { c.width = c.height = 0; cb(b); }, 'image/jpeg', 0.8);
+}
+function setThumb(p, b) {
+  p.thumb = b;
+  if (p.turl) URL.revokeObjectURL(p.turl);
+  p.turl = URL.createObjectURL(b);
+  document.querySelectorAll('img[data-pid]').forEach(i => { if (i.dataset.pid === p.id) i.src = p.turl; });
+  if (photos[0] === p) { $('#thumb-img').src = p.turl; $('#thumb-btn').classList.add('has'); }
+}
+const turlOf = p => p.turl || (p.thumb ? (p.turl = URL.createObjectURL(p.thumb)) : null);
+// older shots have no thumbnail: make them one at a time so only one full photo is decoded at once
+const thumbQ = []; let thumbBusy = false;
+function needThumb(p) { if (p.thumb || p.tq) return; p.tq = true; thumbQ.push(p); pumpThumbs(); }
+function pumpThumbs() {
+  if (thumbBusy) return;
+  const p = thumbQ.shift(); if (!p) return;
+  thumbBusy = true;
+  const u = URL.createObjectURL(p.blob), im = new Image();
+  const done = () => { URL.revokeObjectURL(u); im.onload = im.onerror = null; im.src = ''; thumbBusy = false; setTimeout(pumpThumbs, 20); };
+  im.onload = () => makeThumb(im, b => { if (b && photos.includes(p)) { setThumb(p, b); DB.put(rec(p)); } done(); });
+  im.onerror = done;
+  im.src = u;
+}
 const unsaved = () => photos.filter(p => !p.saved);
 
 function refreshUI() {
   const tb = $('#thumb-btn'), ti = $('#thumb-img');
-  if (photos[0]) { ti.src = photos[0].url; tb.classList.add('has'); }
-  else { ti.removeAttribute('src'); tb.classList.remove('has'); }
+  const t0 = photos[0] && turlOf(photos[0]);
+  if (t0) { if (ti.src !== t0) ti.src = t0; tb.classList.add('has'); }
+  else { ti.removeAttribute('src'); tb.classList.remove('has'); if (photos[0]) needThumb(photos[0]); }
   const n = unsaved().length;
   $('#thumb-badge').textContent = n; $('#thumb-badge').hidden = n === 0;
   $('#savepill-n').textContent = n; $('#savepill').classList.toggle('on', n > 0);
@@ -1003,7 +1106,9 @@ function markSaved(list) {
 
 function removePhoto(p) {
   const i = photos.indexOf(p); if (i < 0) return;
-  photos.splice(i, 1); URL.revokeObjectURL(p.url); DB.del(p.id);
+  photos.splice(i, 1); DB.del(p.id);
+  if (p.url) URL.revokeObjectURL(p.url);
+  if (p.turl) URL.revokeObjectURL(p.turl);
 }
 
 function trim() {
@@ -1077,18 +1182,23 @@ function capture() {
 
   const sw = canvas.width, sh = canvas.height;
   let tw = sw, th = sh, sx = 0, sy = 0;
-  const targetAr = S.ratio === '1:1' ? 1 : S.ratio === '3:4' ? 3 / 4 : 9 / 16;
+  const targetAr = screenAr(); // the crop shown on screen
   if (sw / sh > targetAr) { tw = Math.round(sh * targetAr); sx = Math.round((sw - tw) / 2); }
   else { th = Math.round(sw / targetAr); sy = Math.round((sh - th) / 2); }
+  // phone held sideways while the screen stays upright: turn the photo so it is saved the right way up
+  const rot = -devRot, swap = Math.abs(rot) === 90;
   const out = document.createElement('canvas');
-  out.width = tw; out.height = th;
-  out.getContext('2d').drawImage(canvas, sx, sy, tw, th, 0, 0, tw, th);
+  out.width = swap ? th : tw; out.height = swap ? tw : th;
+  const ox = out.getContext('2d');
+  ox.translate(out.width / 2, out.height / 2); ox.rotate(rot * Math.PI / 180);
+  ox.drawImage(canvas, sx, sy, tw, th, -tw / 2, -th / 2, tw, th);
 
   const d = new Date();
   out.toBlob(blob => {
     if (!blob) return;
-    const p = { id: `${d.getTime()}-${seq++}`, t: d.getTime(), name: shotName(d), blob, saved: false, url: URL.createObjectURL(blob) };
+    const p = { id: `${d.getTime()}-${seq++}`, t: d.getTime(), name: shotName(d), blob, saved: false };
     photos.unshift(p);
+    makeThumb(out, b => { if (b && photos.includes(p)) { setThumb(p, b); DB.put(rec(p)); } out.width = out.height = 0; });
     if (prefs.autoDL) { downloadBlob(blob, p.name); p.saved = true; }
     DB.put(rec(p));
     trim(); refreshUI();
@@ -1153,7 +1263,8 @@ function renderGallery() {
   }
   for (const p of photos) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'g-item';
-    const im = document.createElement('img'); im.src = p.url; im.loading = 'lazy'; im.alt = '';
+    const im = document.createElement('img'); im.alt = ''; im.decoding = 'async'; im.dataset.pid = p.id;
+    const tu = turlOf(p); if (tu) im.src = tu; else needThumb(p);
     b.appendChild(im);
     if (!p.saved) { const em = document.createElement('em'); em.textContent = '未保存'; b.appendChild(em); }
     b.addEventListener('click', () => openViewer(p));
@@ -1175,8 +1286,14 @@ $('#savepill').addEventListener('click', () => saveToDevice(unsaved()));
 $('#sw-auto').addEventListener('click', () => { prefs.autoDL = !prefs.autoDL; savePrefs(); renderGallery(); });
 
 let viewing = null;
-function openViewer(p) { viewing = p; $('#v-img').src = p.url; $('#viewer').classList.add('open'); }
-$('#v-close').addEventListener('click', () => $('#viewer').classList.remove('open'));
+function openViewer(p) { viewing = p; $('#v-img').src = fullUrl(p); $('#viewer').classList.add('open'); }
+// let go of the full-size photo (and its decoded memory) as soon as the viewer closes
+function closeViewer() {
+  $('#viewer').classList.remove('open');
+  const v = viewing; viewing = null;
+  setTimeout(() => { if (!viewing) $('#v-img').removeAttribute('src'); if (v && v.url && v !== viewing) { URL.revokeObjectURL(v.url); v.url = null; } }, 350);
+}
+$('#v-close').addEventListener('click', closeViewer);
 $('#v-save').addEventListener('click', async () => {
   if (!viewing) return;
   const file = new File([viewing.blob], viewing.name, { type: 'image/jpeg' });
@@ -1188,7 +1305,7 @@ $('#v-del').addEventListener('click', () => {
   if (!viewing) return;
   if (!viewing.saved && !confirm('まだ保存していない写真です。削除しますか？')) return;
   removePhoto(viewing); viewing = null;
-  $('#viewer').classList.remove('open'); refreshUI();
+  $('#viewer').classList.remove('open'); $('#v-img').removeAttribute('src'); refreshUI();
 });
 
 // ---- Beauty controls UI ----
@@ -1248,7 +1365,7 @@ $('#b-tune').addEventListener('click', () => { $('#sliders').classList.toggle('o
 
 // ---- Top bar ----
 function syncTop() {
-  $('#b-ratio').textContent = S.ratio;
+  $('#ratio-lb').textContent = ratioLabel();
   $('#timer-lb').textContent = S.timer ? `${S.timer}s` : '';
   $('#b-timer').classList.toggle('on', S.timer > 0);
   $('#b-sound').classList.toggle('on', prefs.sound);
@@ -1272,7 +1389,7 @@ bf.addEventListener('pointerup', () => setBefore(false));
 bf.addEventListener('pointercancel', () => setBefore(false));
 bf.addEventListener('contextmenu', e => e.preventDefault());
 
-$('#b-start').addEventListener('click', () => { unlockAudio(); startCamera(); });
+$('#b-start').addEventListener('click', () => { unlockAudio(); askMotion(); startCamera(); });
 $('#b-flip').addEventListener('click', () => {
   S.facing = S.facing === 'user' ? 'environment' : 'user';
   smoothPts = null; startCamera();
@@ -1282,7 +1399,7 @@ $('#b-flip').addEventListener('click', () => {
 DB.all().then(list => {
   if (!list) return;
   list.sort((a, b) => b.t - a.t);
-  for (const r of list) photos.push({ ...r, url: URL.createObjectURL(r.blob) });
+  for (const r of list) photos.push({ ...r, thumb: r.thumb || null });
   refreshUI();
 }).catch(() => {});
 
