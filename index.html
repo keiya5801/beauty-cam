@@ -275,6 +275,78 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 
 <video id="vid" playsinline autoplay muted hidden></video>
 
+<script type="text/plain" id="ml-src">
+// AI の処理（顔のランドマーク・人物の切り抜き・小さい顔探し）を描画と別のスレッドで動かす。
+// 描画は止まらずに毎フレーム進み、ここの結果が届くたびに顔の位置が更新される。
+const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+// jsDelivr serves .cjs with a non-JS type, so importScripts refuses it: fetch the text and run it instead
+self.exports = {}; let V = null;
+const M = 'https://storage.googleapis.com/mediapipe-models/';
+let fs = null, lm = null, seg = null, det = null, cropLM = null, segCv = null, scanCv = null, cropCv = null, gpu = true;
+async function make(Cls, opts) {
+  if (gpu) { try { return await Cls.createFromOptions(fs, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'GPU' } }); } catch (e) { gpu = false; } }
+  return await Cls.createFromOptions(fs, { ...opts, baseOptions: { ...opts.baseOptions, delegate: 'CPU' } });
+}
+async function init() {
+  const code = await (await fetch(CDN + '/vision_bundle.cjs')).text();
+  (0, eval)(code); V = self.exports;
+  fs = await V.FilesetResolver.forVisionTasks(CDN + '/wasm');
+  lm = await make(V.FaceLandmarker, { baseOptions: { modelAssetPath: M + 'face_landmarker/face_landmarker/float16/1/face_landmarker.task' }, runningMode: 'VIDEO', numFaces: 6,
+    minFaceDetectionConfidence: 0.3, minFacePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+  postMessage({ type: 'ready', gpu });
+  try {
+    seg = await make(V.ImageSegmenter, { baseOptions: { modelAssetPath: M + 'image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite' }, runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false });
+    postMessage({ type: 'seg' });
+  } catch (e) { seg = null; }
+  try {
+    det = await make(V.FaceDetector, { baseOptions: { modelAssetPath: M + 'face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite' }, runningMode: 'IMAGE', minDetectionConfidence: 0.45 });
+    cropLM = await make(V.FaceLandmarker, { baseOptions: { modelAssetPath: M + 'face_landmarker/face_landmarker/float16/1/face_landmarker.task' }, runningMode: 'IMAGE', numFaces: 1, minFaceDetectionConfidence: 0.3, minFacePresenceConfidence: 0.4 });
+    postMessage({ type: 'extras' });
+  } catch (e) { det = cropLM = null; }
+}
+const flat = L => { const a = new Float32Array(L.length * 2); for (let i = 0; i < L.length; i++) { a[i * 2] = L[i].x; a[i * 2 + 1] = L[i].y; } return a; };
+function scan(bmp, vw, vh) {
+  if (!scanCv) scanCv = new OffscreenCanvas(8, 8);
+  const land = vw >= vh, regs = land ? [[0, 0, .6, 1], [.4, 0, .6, 1]] : [[0, 0, 1, .6], [0, .4, 1, .6]], found = [];
+  for (const [rx, ry, rw, rh] of regs) {
+    const sw = vw * rw, sh = vh * rh, k = 640 / Math.max(sw, sh);
+    scanCv.width = Math.round(sw * k); scanCv.height = Math.round(sh * k);
+    scanCv.getContext('2d').drawImage(bmp, vw * rx, vh * ry, sw, sh, 0, 0, scanCv.width, scanCv.height);
+    let r; try { r = det.detect(scanCv); } catch (_) { continue; }
+    for (const d of r.detections || []) { const b = d.boundingBox; found.push({ cx: rx + (b.originX + b.width / 2) / scanCv.width * rw, cy: ry + (b.originY + b.height / 2) / scanCv.height * rh, w: b.width / scanCv.width * rw, h: b.height / scanCv.height * rh, miss: 0 }); }
+  }
+  return found;
+}
+function crop(bmp, vw, vh, c) {
+  const S0 = 256; if (!cropCv) cropCv = new OffscreenCanvas(S0, S0);
+  const x = cropCv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, S0, S0);
+  const { sx, sy, side, ix, iy, iw, ih } = c;
+  x.drawImage(bmp, ix, iy, iw, ih, (ix - sx) / side * S0, (iy - sy) / side * S0, iw / side * S0, ih / side * S0);
+  let r; try { r = cropLM.detect(cropCv); } catch (_) { return null; }
+  const L0 = r.faceLandmarks && r.faceLandmarks[0]; if (!L0) return null;
+  return flat(L0.map(p => ({ x: (sx + p.x * side) / vw, y: (sy + p.y * side) / vh })));
+}
+function frame(m) {
+  const t0 = performance.now(), { bmp, ts } = m, vw = bmp.width, vh = bmp.height, out = { type: 'res' }, tr = [];
+  try { const r = lm.detectForVideo(bmp, ts); out.faces = (r.faceLandmarks || []).map(L => { const a = flat(L); tr.push(a.buffer); return a; }); } catch (e) { out.err = String(e); }
+  if (m.scan && det) out.found = scan(bmp, vw, vh);
+  if (m.crop && cropLM) { const a = crop(bmp, vw, vh, m.crop); out.crop = a; if (a) tr.push(a.buffer); }
+  if (m.seg && seg) {
+    // the selfie model works at 256 px: feeding it a small copy keeps the mask small, so reading it back is cheap
+    const k = 256 / Math.max(vw, vh); if (!segCv) segCv = new OffscreenCanvas(8, 8);
+    segCv.width = Math.round(vw * k); segCv.height = Math.round(vh * k);
+    segCv.getContext('2d').drawImage(bmp, 0, 0, segCv.width, segCv.height);
+    try { seg.segmentForVideo(segCv, ts, r => { const ms = r.confidenceMasks; if (ms && ms.length) { const mk = ms[ms.length - 1]; const d = new Float32Array(mk.getAsFloat32Array()); out.mask = { w: mk.width, h: mk.height, d }; tr.push(d.buffer); } }); } catch (_) {}
+  }
+  bmp.close(); out.ms = performance.now() - t0;
+  postMessage(out, tr);
+}
+onmessage = e => {
+  const m = e.data;
+  if (m.type === 'init') init().catch(err => postMessage({ type: 'fail', err: String(err) }));
+  else if (m.type === 'frame') { if (lm) frame(m); else { m.bmp.close(); postMessage({ type: 'res' }); } }
+};
+</script>
 <script type="module">
 const $ = s => document.querySelector(s);
 const canvas = $('#gl'), vid = $('#vid');
@@ -374,7 +446,7 @@ function toast(msg, ms = 2200, html = false) {
 }
 
 // ---- WebGL2 Realtime Beauty Pipeline (Pass 1: Warp + Horiz Bilateral, Pass 2: Vert Bilateral + Tone/Even) ----
-const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false });
+const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: false, powerPreference: 'high-performance', antialias: false, alpha: false });
 if (!gl) { statusEl.textContent = 'WebGL2 に非対応のブラウザです'; }
 
 const VS = `#version 300 es
@@ -589,6 +661,8 @@ void main(){
   oCol = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
+// uniform locations are looked up once per program and kept
+const U = (p, n) => { const c = p.__u || (p.__u = {}); return n in c ? c[n] : (c[n] = gl.getUniformLocation(p, n)); };
 function compile(type, src) {
   const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
@@ -646,8 +720,12 @@ let segmenter = null, segReady = false, maskOK = false, segFrame = 0, maskW = 0,
 let maskEma = null, maskTmp = null, maskBytes = null, maskDil = null;
 
 async function initFaceModel() {
+  setStatus('顔追従モデルを読み込み中…（美肌はすでに有効）');
+  if (await startWorker()) { faceReady = true; setStatus('✨ リアルタイム美顔 ON（顔追従アクティブ）'); return; }
+  initFaceModelMain();
+}
+async function initFaceModelMain() {
   try {
-    setStatus('顔追従モデルを読み込み中…（美肌はすでに有効）');
     const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
     const fileset = await vision.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
     faceLandmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
@@ -786,7 +864,9 @@ function updateTracks(list) {
 function pruneTracks(now) {
   // a face that drops out briefly (a blink, a hand) keeps its last shape for a moment; faces found in a
   // crop are refreshed less often (one crop per frame, shared), so they get longer
-  tracks = tracks.filter(t => now - t.t < (t.src === 'crop' ? 700 : 260)).sort((a, b) => b.w - a.w).slice(0, MAXF);
+  tracks = tracks.filter(t => now - t.t < (t.src === 'crop' ? 700 : 260)).sort((a, b) => b.w - a.w);
+  // the same face seen by both the main pass and a crop: keep one, or it would be reshaped twice
+  tracks = tracks.filter((t, i) => !tracks.some((u, j) => j !== i && Math.hypot(u.cx - t.cx, u.cy - t.cy) < Math.max(u.w, t.w) * 0.45 && (t.src === 'crop' && u.src === 'main' || t.src === u.src && j < i))).slice(0, MAXF);
   smoothPts = tracks.length ? tracks[0].pts : null;
   aimFocus();
 }
@@ -817,28 +897,84 @@ function scanExtras(vw, vh) {
     let r; try { r = faceDetector.detect(scanCv); } catch (_) { continue; }
     for (const d of r.detections || []) { const b = d.boundingBox; found.push({ cx: rx + (b.originX + b.width / 2) / scanCv.width * rw, cy: ry + (b.originY + b.height / 2) / scanCv.height * rh, w: b.width / scanCv.width * rw, h: b.height / scanCv.height * rh, miss: 0 }); }
   }
+  applyFound(found);
+}
+function applyFound(found) {
   for (const f of found) {
     const near = q => Math.abs(q.cx - f.cx) < Math.max(q.w, f.w) * 0.7 && Math.abs(q.cy - f.cy) < Math.max(q.h || q.w, f.h) * 0.7;
     if (tracks.some(near) || extras.some(near)) continue;
     if (tracks.length + extras.length < MAXF) extras.push(f);
   }
 }
-function trackExtra(vw, vh) {
-  extras = extras.filter(e => !tracks.some(t => t.src === 'main' && Math.hypot(t.cx - e.cx, t.cy - e.cy) < Math.max(t.w, e.w) * 0.6));
-  if (!extras.length) return;
+// which extra face gets the crop this time, and where the crop is (in camera pixels)
+function pickExtra(vw, vh) {
+  extras = extras.filter(e => e.miss <= 3 && !tracks.some(t => t.src === 'main' && Math.hypot(t.cx - e.cx, t.cy - e.cy) < Math.max(t.w, e.w) * 0.6));
+  if (!extras.length) return null;
   const e = extras[extraRR++ % extras.length];
-  const side = Math.max(e.w * vw, e.h * vh) * 2.4, sx = e.cx * vw - side / 2, sy = e.cy * vh - side / 2, S0 = 256;
+  const side = Math.max(e.w * vw, e.h * vh) * 2.4, sx = e.cx * vw - side / 2, sy = e.cy * vh - side / 2;
+  const ix = Math.max(0, sx), iy = Math.max(0, sy), iw = Math.min(vw, sx + side) - ix, ih = Math.min(vh, sy + side) - iy;
+  if (iw <= 2 || ih <= 2) { e.miss = 9; return null; }
+  return { e, sx, sy, side, ix, iy, iw, ih };
+}
+function applyExtra(e, L) {
+  if (!L) { if (++e.miss > 3) { const i = extras.indexOf(e); if (i >= 0) extras.splice(i, 1); } return; }
+  const tr = matchUpdate(L, 'crop', performance.now(), null);
+  e.miss = 0; e.cx = tr.cx; e.cy = tr.cy; e.w = tr.w; e.h = tr.h;
+}
+function trackExtra(vw, vh) {
+  const c = pickExtra(vw, vh); if (!c) return;
+  const S0 = 256, { sx, sy, side, ix, iy, iw, ih } = c;
   if (!cropCv) { cropCv = document.createElement('canvas'); cropCv.width = cropCv.height = S0; }
   const x = cropCv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, S0, S0);
-  const ix = Math.max(0, sx), iy = Math.max(0, sy), iw = Math.min(vw, sx + side) - ix, ih = Math.min(vh, sy + side) - iy;
-  if (iw <= 2 || ih <= 2) { e.miss = 9; return; }
   x.drawImage(vid, ix, iy, iw, ih, (ix - sx) / side * S0, (iy - sy) / side * S0, iw / side * S0, ih / side * S0);
   let r; try { r = cropLM.detect(cropCv); } catch (_) { return; }
   const L0 = r.faceLandmarks && r.faceLandmarks[0];
-  if (!L0) { if (++e.miss > 3) extras.splice(extras.indexOf(e), 1); return; }
-  const L = L0.map(p => ({ x: (sx + p.x * side) / vw, y: (sy + p.y * side) / vh }));
-  const tr = matchUpdate(L, 'crop', performance.now(), null);
-  e.miss = 0; e.cx = tr.cx; e.cy = tr.cy; e.w = tr.w; e.h = tr.h;
+  applyExtra(c.e, L0 ? L0.map(p => ({ x: (sx + p.x * side) / vw, y: (sy + p.y * side) / vh })) : null);
+}
+
+// ---- AI in a worker ----
+// The landmarker, the person mask and the small-face search run in a worker, one camera frame at a time.
+// The preview keeps drawing every frame with the latest faces instead of waiting for them.
+// If the worker can't start (old browser), everything runs on the main thread as before.
+let ml = null;
+const toPts = a => { const n = a.length / 2, o = new Array(n); for (let i = 0; i < n; i++) o[i] = { x: a[i * 2], y: a[i * 2 + 1] }; return o; };
+function startWorker() {
+  return new Promise(resolve => {
+    let w;
+    try { w = new Worker(URL.createObjectURL(new Blob([$('#ml-src').textContent], { type: 'text/javascript' }))); }
+    catch (e) { resolve(false); return; }
+    const st = { w, busy: false, seg: false, ex: false, cropE: null, gpu: false };
+    const to = setTimeout(() => { w.terminate(); resolve(false); }, 30000);
+    w.onerror = e => { clearTimeout(to); console.warn('ml worker:', e.message || e); w.terminate(); if (ml === st) { ml = null; faceReady = false; initFaceModelMain(); } resolve(false); };
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.type === 'ready') { clearTimeout(to); st.gpu = m.gpu; ml = st; resolve(true); }
+      else if (m.type === 'fail') { clearTimeout(to); w.terminate(); resolve(false); }
+      else if (m.type === 'seg') { st.seg = true; segReady = true; }
+      else if (m.type === 'extras') st.ex = true;
+      else if (m.type === 'res') mlResult(st, m);
+    };
+    w.postMessage({ type: 'init' });
+  });
+}
+function mlPump(vw, vh) {
+  if (ml.busy || vid.currentTime === lastVideoTime) return;
+  lastVideoTime = vid.currentTime; ml.busy = true; frameNo++;
+  const needSeg = ml.seg && prefs.protect && !S.before && (S.smooth > 0.5 || SHAPE_KEYS.some(k => Math.abs(S[k]) > 0.5)) && (segFrame++ % 2) === 0;
+  const scanNow = ml.ex && frameNo % 12 === 0 && tracks.length < MAXF;
+  const c = ml.ex ? pickExtra(vw, vh) : null; ml.cropE = c && c.e;
+  const crop = c && { sx: c.sx, sy: c.sy, side: c.side, ix: c.ix, iy: c.iy, iw: c.iw, ih: c.ih };
+  createImageBitmap(vid).then(bmp => ml && ml.w.postMessage({ type: 'frame', bmp, ts: performance.now(), seg: needSeg, scan: scanNow, crop }, [bmp]))
+    .catch(() => { if (ml) ml.busy = false; });
+}
+function mlResult(st, m) {
+  st.busy = false;
+  if (m.ms) PERF.lm += (m.ms - PERF.lm) * 0.1;
+  if (m.err && !window.__trkErr) window.__trkErr = m.err;
+  if (m.faces) updateTracks(m.faces.map(toPts));
+  if (m.found) applyFound(m.found);
+  if (st.cropE) { applyExtra(st.cropE, m.crop ? toPts(m.crop) : null); st.cropE = null; pruneTracks(performance.now()); }
+  if (m.mask) updateMask({ width: m.mask.w, height: m.mask.h, getAsFloat32Array: () => m.mask.d });
 }
 
 // ---- Camera focus on everyone ----
@@ -1041,6 +1177,11 @@ function focusFaces(asp) {
     const cx = (tp[0] + c[0]) / 2, cy = (tp[1] + c[1]) / 2;
     return { face: [cx, cy, fw * 0.52, fh * 0.56], start: 0, count: 0, cull: [cx, cy, 0], fw }; });
 }
+// per-stage timing (ms, smoothed) for the debug hook: lm = landmarks, ex = extra faces, seg = person mask,
+// up = video upload, cpu = warp/corr math, gl = draw calls, fr = time between frames
+const PERF = { lm: 0, ex: 0, seg: 0, up: 0, cpu: 0, gl: 0, fr: 0, n: 0 }; let perfLast = 0;
+const perfAdd = (k, t0) => { const d = performance.now() - t0; PERF[k] += (d - PERF[k]) * 0.1; return performance.now(); };
+window.__perf = () => Object.fromEntries(Object.entries(PERF).map(([k, v]) => [k, +v.toFixed(2)]));
 function renderLoop() {
   if (!S.running) return;
   requestAnimationFrame(renderLoop);
@@ -1048,16 +1189,20 @@ function renderLoop() {
 
   const vw = vid.videoWidth, vh = vid.videoHeight;
   ensureFbo(vw, vh);
+  let t0 = performance.now(); if (perfLast) PERF.fr += (t0 - perfLast - PERF.fr) * 0.1; perfLast = t0; PERF.n++;
 
   // Realtime face tracking
-  if (faceReady && faceLandmarker && vid.currentTime !== lastVideoTime) {
+  if (ml) mlPump(vw, vh);
+  else if (faceReady && faceLandmarker && vid.currentTime !== lastVideoTime) {
     lastVideoTime = vid.currentTime;
     try {
       const res = faceLandmarker.detectForVideo(vid, performance.now());
       updateTracks(res.faceLandmarks || []);
+      t0 = perfAdd('lm', t0);
       frameNo++;
       if (faceDetector && frameNo % 12 === 0 && tracks.length < MAXF) scanExtras(vw, vh);
       if (cropLM && extras.length) { trackExtra(vw, vh); pruneTracks(performance.now()); }
+      t0 = perfAdd('ex', t0);
     } catch (e) { if (!window.__trkErr) { window.__trkErr = String(e); console.warn('face tracking:', e); } }
     // segmentation is costlier, so refresh the person mask every 3rd camera frame
     const needSeg = prefs.protect && !S.before && (S.smooth > 0.5 || SHAPE_KEYS.some(k => Math.abs(S[k]) > 0.5));
@@ -1068,9 +1213,15 @@ function renderLoop() {
           if (ms && ms.length) updateMask(ms[ms.length - 1]);
         });
       } catch (e) { console.warn(e); }
+      t0 = perfAdd('seg', t0);
     }
   }
-
+  drawFrame(vw, vh);
+}
+// draws one frame; also called by the shutter so the photo is read in the same task it was drawn in
+// (that lets the canvas skip preserveDrawingBuffer, which costs a copy every frame on phones)
+function drawFrame(vw, vh) {
+  let t0 = performance.now();
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, vidTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
@@ -1078,6 +1229,7 @@ function renderLoop() {
   const airbrush = S.smooth > 85 && !S.before;
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, airbrush ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
   if (airbrush) gl.generateMipmap(gl.TEXTURE_2D);
+  t0 = perfAdd('up', t0);
 
   const asp = vw / vh;
   const mirror = S.facing === 'user' ? 1.0 : 0.0;
@@ -1094,6 +1246,7 @@ function renderLoop() {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 2, rows, 0, gl.RGBA, gl.FLOAT, warpBuf.subarray(0, rows * 8));
   // focus sharpening needs the faces even when no reshaping is on
   const FL = faces.length ? faces : (S.before ? [] : focusFaces(asp));
+  t0 = perfAdd('cpu', t0);
   const sharp = prefs.groupFocus && !S.before ? 1 : 0;
   for (let f = 0; f < 6; f++) {
     const F = FL[f];
@@ -1107,25 +1260,25 @@ function renderLoop() {
   gl.bindTexture(gl.TEXTURE_2D, maskTex);
   gl.activeTexture(gl.TEXTURE0);
   const setWarpUniforms = prog => {
-    gl.uniform1i(gl.getUniformLocation(prog, 'uNW'), n);
-    gl.uniform1i(gl.getUniformLocation(prog, 'uNF'), Math.min(6, FL.length));
-    gl.uniform4fv(gl.getUniformLocation(prog, 'uFC'), FC);
-    gl.uniform4fv(gl.getUniformLocation(prog, 'uFR'), FR);
-    gl.uniform1i(gl.getUniformLocation(prog, 'uWarp'), 4);
-    gl.uniform1i(gl.getUniformLocation(prog, 'uMask'), 2);
-    gl.uniform1i(gl.getUniformLocation(prog, 'uCorr'), 3);
-    gl.uniform1f(gl.getUniformLocation(prog, 'uProtect'), protect);
+    gl.uniform1i(U(prog, 'uNW'), n);
+    gl.uniform1i(U(prog, 'uNF'), Math.min(6, FL.length));
+    gl.uniform4fv(U(prog, 'uFC'), FC);
+    gl.uniform4fv(U(prog, 'uFR'), FR);
+    gl.uniform1i(U(prog, 'uWarp'), 4);
+    gl.uniform1i(U(prog, 'uMask'), 2);
+    gl.uniform1i(U(prog, 'uCorr'), 3);
+    gl.uniform1f(U(prog, 'uProtect'), protect);
   };
 
   // Pass 1 -> FBO
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.viewport(0, 0, vw, vh);
   gl.useProgram(prog1);
-  gl.uniform1i(gl.getUniformLocation(prog1, 'uTex'), 0);
-  gl.uniform2f(gl.getUniformLocation(prog1, 'uTexSize'), vw, vh);
-  gl.uniform1f(gl.getUniformLocation(prog1, 'uMirror'), mirror);
-  gl.uniform1f(gl.getUniformLocation(prog1, 'uSmooth'), S.before ? 0 : S.smooth / 100);
-  gl.uniform1f(gl.getUniformLocation(prog1, 'uAspect'), asp);
+  gl.uniform1i(U(prog1, 'uTex'), 0);
+  gl.uniform2f(U(prog1, 'uTexSize'), vw, vh);
+  gl.uniform1f(U(prog1, 'uMirror'), mirror);
+  gl.uniform1f(U(prog1, 'uSmooth'), S.before ? 0 : S.smooth / 100);
+  gl.uniform1f(U(prog1, 'uAspect'), asp);
   setWarpUniforms(prog1);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -1135,14 +1288,15 @@ function renderLoop() {
   gl.useProgram(prog2);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, fboTex);
-  gl.uniform1i(gl.getUniformLocation(prog2, 'uOrig'), 0);
-  gl.uniform1i(gl.getUniformLocation(prog2, 'uPass1'), 1);
-  gl.uniform2f(gl.getUniformLocation(prog2, 'uTexSize'), vw, vh);
-  gl.uniform1f(gl.getUniformLocation(prog2, 'uMirror'), mirror);
-  gl.uniform4f(gl.getUniformLocation(prog2, 'uBeauty'), S.smooth / 100, S.tone / 100, S.even / 100, S.before ? 1.0 : 0.0);
-  gl.uniform1f(gl.getUniformLocation(prog2, 'uAspect'), asp);
+  gl.uniform1i(U(prog2, 'uOrig'), 0);
+  gl.uniform1i(U(prog2, 'uPass1'), 1);
+  gl.uniform2f(U(prog2, 'uTexSize'), vw, vh);
+  gl.uniform1f(U(prog2, 'uMirror'), mirror);
+  gl.uniform4f(U(prog2, 'uBeauty'), S.smooth / 100, S.tone / 100, S.even / 100, S.before ? 1.0 : 0.0);
+  gl.uniform1f(U(prog2, 'uAspect'), asp);
   setWarpUniforms(prog2);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  perfAdd('gl', t0);
 }
 
 // ---- Camera control ----
@@ -1412,6 +1566,7 @@ function capture() {
   shutterSound();
   if (navigator.vibrate) navigator.vibrate(12);
 
+  if (vid.videoWidth) drawFrame(vid.videoWidth, vid.videoHeight);
   const sw = canvas.width, sh = canvas.height;
   let tw = sw, th = sh, sx = 0, sy = 0;
   const targetAr = screenAr(); // the crop shown on screen
@@ -1696,7 +1851,9 @@ DB.all().then(list => {
 }).catch(() => {});
 
 // small hook for automated checks
-window.__bcDebug = () => ({ face: !!smoothPts, faces: tracks.length, srcs: tracks.map(t => t.src + ':' + t.w.toFixed(3)), extras: extras.length, focus: focusLast, caps: Object.keys(camCaps), seg: segReady, mask: maskOK, maskSize: [maskW, maskH] });
+// test hook: draw a frame and read it right away (the canvas no longer keeps its pixels between frames)
+window.__bcSnap = () => { if (vid.videoWidth) drawFrame(vid.videoWidth, vid.videoHeight); return canvas.toDataURL('image/png'); };
+window.__bcDebug = () => ({ worker: ml ? (ml.gpu ? 'gpu' : 'cpu') : 'off', face: !!smoothPts, faces: tracks.length, srcs: tracks.map(t => t.src + ':' + t.w.toFixed(3)), extras: extras.length, focus: focusLast, caps: Object.keys(camCaps), seg: segReady, mask: maskOK, maskSize: [maskW, maskH] });
 
 applyRatioStyle();
 syncTop();
