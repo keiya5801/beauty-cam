@@ -195,6 +195,137 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 @media (min-width:768px) and (min-height:601px){
   #bottom{max-width:560px;margin:0 auto;width:100%}
 }
+
+/* ===================== Design v2 =====================
+   Same pink world, more depth: frosted glass surfaces (iOS 26 "Liquid Glass" style) over a soft aurora,
+   one capsule for the top controls, a glossy shutter with room around it, preset chips that bounce,
+   sliders that fill up to their value. Only CSS transitions on transform/opacity, so the camera stays smooth. */
+:root{
+  --ink:#3f2c48; --ink2:#9d87a6; --ink3:#c7b6cd;
+  --glass:rgba(255,255,255,.62); --glass2:rgba(255,255,255,.78); --hair:rgba(255,255,255,.85);
+  --sh1:0 1px 2px rgba(120,60,100,.06),0 6px 20px rgba(190,110,160,.14);
+  --sh2:0 2px 6px rgba(120,60,100,.08),0 14px 40px rgba(190,110,160,.22);
+  --ring:linear-gradient(135deg,#ff8fc2,#ffb08f 50%,#b49bff);
+}
+#app{background:radial-gradient(70% 45% at 0% 0%,#ffd6ea 0%,transparent 70%),radial-gradient(60% 40% at 100% 10%,#e9ddff 0%,transparent 70%),radial-gradient(80% 50% at 50% 100%,#ffe7d9 0%,transparent 70%),#fff4f9}
+#stage{background:transparent;padding:6px 8px 0}
+#gl{border-radius:30px;background:#3a2c40;box-shadow:0 0 0 1px rgba(255,255,255,.9),0 18px 50px rgba(190,100,160,.28)}
+
+/* top controls: one glass capsule */
+#topbar{gap:0;left:50%;right:auto;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);padding:0;border-radius:22px;background:var(--glass);border:1px solid var(--hair);box-shadow:var(--sh1);backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7)}
+.tb{background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;min-width:52px;height:44px;border-radius:22px;padding:0 14px;color:var(--ink)}
+.tb+.tb{position:relative}
+.tb+.tb::before{content:'';position:absolute;left:0;top:13px;bottom:13px;width:1px;background:rgba(160,120,160,.18)}
+.tb.on{background:var(--ring);color:#fff;box-shadow:0 4px 14px rgba(255,120,170,.35)}
+.tb.on::before,.tb.on+.tb::before{opacity:0}
+
+#status,#toast{background:var(--glass2);border:1px solid var(--hair);backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6);box-shadow:var(--sh1)}
+#status{top:calc(max(14px,env(safe-area-inset-top)) + 54px);font-size:11.5px;padding:6px 14px;color:var(--ink)}
+#toast{border-radius:18px;box-shadow:var(--sh2)}
+#flash{background:radial-gradient(circle at 50% 45%,#fff 0%,#fff 45%,#ffe3f0 100%)}
+
+/* bottom sheet: frosted, with a hairline highlight and a grabber */
+#bottom{background:var(--glass);backdrop-filter:blur(28px) saturate(1.8);-webkit-backdrop-filter:blur(28px) saturate(1.8);border-radius:32px 32px 0 0;box-shadow:inset 0 1px 0 var(--hair),0 -10px 40px rgba(190,110,160,.16);padding-top:8px;gap:9px}
+#bottom::before{content:'';display:block;align-self:center;width:36px;height:4px;border-radius:2px;background:rgba(160,120,160,.22);margin-bottom:1px}
+
+/* preset kinds: segmented control with a sliding pill */
+.pcats{position:relative;align-self:center;gap:0;padding:3px;border-radius:17px;background:rgba(240,226,236,.7);box-shadow:inset 0 1px 2px rgba(120,60,100,.08);overflow:visible}
+.pind{position:absolute;top:3px;bottom:3px;left:0;width:0;border-radius:14px;background:#fff;box-shadow:0 2px 8px rgba(170,90,140,.18);transition:transform .35s var(--pop),width .35s var(--pop);pointer-events:none}
+.pcat{z-index:1;height:28px;padding:0 14px;border:0;background:transparent;border-radius:14px;color:var(--ink2);font-size:12.5px;transition:color .2s}
+.pcat.on{background:transparent;color:var(--ink)}
+.pcat.has:not(.on)::after{top:5px;right:6px}
+
+/* preset chips */
+.presets{gap:2px;padding:4px 2px 2px;scroll-snap-type:x proximity;-webkit-mask:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent);mask:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}
+.pz{width:66px;scroll-snap-align:center;font-size:11px;gap:5px;color:var(--ink2);animation:pzin .38s var(--pop) both;animation-delay:calc(var(--i,0) * 28ms)}
+@keyframes pzin{from{opacity:0;transform:translateY(8px) scale(.9)}}
+.pz i{position:relative;width:52px;height:52px;font-size:19px;box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.95),0 4px 12px rgba(190,110,160,.22);text-shadow:0 1px 3px rgba(120,40,90,.25)}
+.pz i::after{content:'';position:absolute;inset:4px 8px auto 8px;height:42%;border-radius:50% 50% 45% 45%;background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0));pointer-events:none}
+.pz.on{color:var(--ink)}
+.pz.on i{box-shadow:inset 0 0 0 2.5px #fff,0 0 0 2.5px #fff,0 0 0 5px #ff8fc2,0 6px 16px rgba(255,120,170,.4);animation:pzon .42s var(--pop)}
+@keyframes pzon{0%{transform:scale(.86)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
+.pz.on i b{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;background:#ff7fb6;color:#fff;font-size:10px;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff;text-shadow:none;font-weight:900}
+.pdesc{display:flex;justify-content:center}
+.pdesc span{max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:3px 11px;border-radius:11px;background:rgba(255,255,255,.7);color:var(--ink2);font-size:11px;font-weight:700;animation:fadein .3s ease both}
+.pdesc span b{color:#ff6fae;font-weight:900;margin-right:4px}
+@keyframes fadein{from{opacity:0;transform:translateY(3px)}}
+.pstr{padding:0 8px}
+.pstr span{color:var(--ink)}
+.pstr output{color:#ff6fae;font-weight:900}
+
+/* sliders: fill up to the value */
+input[type=range]{--v:50%}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#ff9cc9,#c0a2ff) 0/var(--v) 100% no-repeat,#efe2ea}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#ff9cc9,#c0a2ff) 0/var(--v) 100% no-repeat,#efe2ea}
+input[type=range]::-webkit-slider-thumb{width:24px;height:24px;margin-top:-9px;border:0;background:#fff;box-shadow:0 0 0 1px rgba(255,140,190,.25),0 3px 10px rgba(190,100,150,.35);transition:transform .15s var(--pop)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.18)}
+input[type=range]::-moz-range-thumb{border:0;background:#fff;box-shadow:0 3px 10px rgba(190,100,150,.35)}
+#sliders{background:rgba(255,255,255,.72);border:1px solid var(--hair);box-shadow:var(--sh1);border-radius:24px;padding:10px 12px}
+.stabs{gap:0;padding:3px;border-radius:19px;background:rgba(240,226,236,.7)}
+.stab{height:32px;border:0;background:transparent;border-radius:16px;transition:background .2s,color .2s}
+.stab.on{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(170,90,140,.18)}
+.sreset{height:32px;border:0;background:transparent;color:#ff6fae}
+.prow{background:rgba(255,255,255,.8);border:1px solid var(--hair)}
+.sw.on{background:var(--ring)}
+
+/* shutter: glossy core in a glass ring, with space around it */
+.shutter-bar{padding:4px 12px 0}
+#shutter{width:86px;height:86px;padding:6px;background:rgba(255,255,255,.55);border:1px solid var(--hair);box-shadow:0 0 0 3px rgba(255,143,194,.55),0 10px 30px rgba(255,120,170,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#shutter i{position:relative;background:var(--ring);box-shadow:inset 0 -6px 14px rgba(160,60,140,.25),inset 0 2px 0 rgba(255,255,255,.6);transition:transform .14s var(--pop)}
+#shutter i::after{content:'';position:absolute;left:18%;right:18%;top:9%;height:38%;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,0))}
+#shutter.press{transform:none}
+#shutter.press i{transform:scale(.84);box-shadow:inset 0 -6px 14px rgba(160,60,140,.35)}
+#shutter.burst{animation:none}
+#shutter.burst i{animation:pulse2 .25s ease-in-out infinite}
+@keyframes pulse2{50%{transform:scale(.78)}}
+.round-btn,#thumb-btn{background:rgba(255,255,255,.7);border:1px solid var(--hair);box-shadow:var(--sh1);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.round-btn{width:52px;height:52px;color:#ff6fae}
+#thumb-btn{width:52px;height:52px;border-radius:17px;color:#ff6fae}
+#thumb-btn img{border-radius:16px}
+#b-before{width:46px;height:46px;box-shadow:var(--sh1)}
+#b-before.on{background:var(--ring);color:#fff;border-color:transparent}
+#thumb-badge{background:#ff6fae}
+#savepill{background:var(--ring);box-shadow:0 10px 28px rgba(255,120,170,.45),inset 0 1px 0 rgba(255,255,255,.5)}
+
+/* start screen */
+#start-ov{gap:16px;background:radial-gradient(60% 40% at 15% 10%,#ffcfe5 0%,transparent 70%),radial-gradient(55% 40% at 95% 30%,#e3d6ff 0%,transparent 70%),radial-gradient(70% 45% at 40% 100%,#ffe2d2 0%,transparent 70%),#fff5fa}
+#start-ov::before,#start-ov::after{content:'';position:absolute;border-radius:50%;filter:blur(2px);opacity:.55;pointer-events:none}
+#start-ov::before{width:180px;height:180px;left:-50px;top:14%;background:radial-gradient(circle at 35% 35%,#fff,#ffc2dc 60%,transparent 70%);animation:float 7s ease-in-out infinite}
+#start-ov::after{width:140px;height:140px;right:-30px;bottom:18%;background:radial-gradient(circle at 35% 35%,#fff,#d6c6ff 60%,transparent 70%);animation:float 9s ease-in-out infinite reverse}
+#start-ov img{width:104px;height:104px;border-radius:30px;box-shadow:0 0 0 6px rgba(255,255,255,.7),0 18px 50px rgba(255,120,170,.4)}
+#start-ov h1{font-size:34px;letter-spacing:.01em}
+.feat{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:320px}
+.feat span{padding:6px 12px;border-radius:14px;background:rgba(255,255,255,.75);border:1px solid var(--hair);box-shadow:var(--sh1);font-size:12px;font-weight:700;color:var(--ink)}
+.feat span::before{content:'✦ ';color:#ff7fb6}
+.cta{position:relative;overflow:hidden;height:58px;padding:0 40px;background:var(--ring);box-shadow:0 12px 30px rgba(255,120,170,.45),inset 0 1px 0 rgba(255,255,255,.5)}
+.cta::after{content:'';position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);animation:shine 2.8s ease-in-out infinite}
+@keyframes shine{60%,100%{left:130%}}
+.note{font-size:11px!important;color:var(--ink3)!important}
+
+/* album / viewer */
+.sheet{background:radial-gradient(70% 40% at 0% 0%,#ffe0ee 0%,transparent 70%),radial-gradient(60% 40% at 100% 0%,#efe6ff 0%,transparent 70%),#fff6fa}
+.xbtn{background:var(--glass2);border:1px solid var(--hair);box-shadow:var(--sh1)}
+.opt{background:rgba(255,255,255,.8);border:1px solid var(--hair);box-shadow:var(--sh1)}
+.g-item{border-radius:16px;box-shadow:0 2px 8px rgba(170,90,140,.12)}
+.btn{box-shadow:var(--sh1)}
+.btn.pri{background:var(--ring)}
+
+@media (orientation:landscape) and (max-height:600px){
+  #stage{padding:6px 0 6px max(6px,env(safe-area-inset-left))}
+  #bottom{border-radius:32px 0 0 32px;box-shadow:inset 1px 0 0 var(--hair),-10px 0 40px rgba(190,110,160,.16)}
+  #bottom::before{display:none}
+  #topbar{right:auto;padding:0;top:10px}
+  #start-ov{gap:8px;padding:12px 24px;justify-content:center;overflow-y:auto}
+  #start-ov img{width:60px;height:60px;border-radius:18px;animation:none}
+  #start-ov h1{font-size:24px}
+  #start-ov>p:not(.note){display:none}
+  .feat{max-width:520px}
+  .cta{height:48px}
+  #shutter{width:74px;height:74px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important}
+}
 </style>
 </head>
 <body>
@@ -246,8 +377,10 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
   <div id="start-ov">
     <img src="icon.svg" alt="BeautiestCam">
     <h1>BeautiestCam</h1>
-    <p>美肌・小顔・デカ目をリアルタイムで♡<br>タップでパシャッ、長押しで連写。<br>写真は端末の中だけで処理されるよ。</p>
+    <p>美肌・小顔・デカ目をリアルタイムで♡<br>タップでパシャッ、長押しで連写。</p>
+    <div class="feat"><span>美肌 150</span><span>小顔・デカ目</span><span>20 のプリセット</span><span>6 人まで同時に</span><span>全員にピント</span></div>
     <button class="cta" id="b-start" type="button">カメラをはじめる</button>
+    <p class="note">写真は端末の中だけで処理されます</p>
   </div>
 
   <div class="sheet" id="gallery">
@@ -1697,35 +1830,61 @@ $('#v-del').addEventListener('click', () => {
 
 // ---- Beauty controls UI ----
 const fmt = (c, val) => (c.min < 0 && val > 0 ? '+' : '') + val;
+// sliders fill with colour up to their value
+function paintRange(r) { const lo = +r.min || 0, hi = +r.max || 100; r.style.setProperty('--v', ((r.value - lo) / (hi - lo) * 100) + '%'); }
+document.addEventListener('input', e => { if (e.target.type === 'range') paintRange(e.target); }, true);
 function markPreset() {
-  document.querySelectorAll('#presets .pz[data-p]').forEach(x => x.classList.toggle('on', x.dataset.p === curPreset));
+  document.querySelectorAll('#presets .pz[data-p]').forEach(x => {
+    const on = x.dataset.p === curPreset; x.classList.toggle('on', on);
+    const i = x.querySelector('i'); let b = i.querySelector('b');
+    if (on && !b) { b = document.createElement('b'); b.textContent = '✓'; i.appendChild(b); } else if (!on && b) b.remove();
+  });
   const tune = $('#b-tune'); if (tune) tune.classList.toggle('on', $('#sliders').classList.contains('open') || !curPreset);
   const cp = curPreset && PBYID[curPreset];
   document.querySelectorAll('#pcats .pcat').forEach(x => x.classList.toggle('has', !!cp && cp.c === x.dataset.c));
-  $('#pdesc').textContent = cp ? cp.n + '：' + cp.d : 'カスタム：スライダーで自分好みに調整中';
+  const dk = cp ? cp.id : '-custom';
+  if ($('#pdesc').dataset.k !== dk) {
+    $('#pdesc').dataset.k = dk; $('#pdesc').textContent = '';
+    const sp = document.createElement('span'), bb = document.createElement('b');
+    bb.textContent = cp ? cp.n : 'カスタム'; sp.append(bb, cp ? cp.d : 'スライダーで自分好みに調整中'); $('#pdesc').appendChild(sp);
+  }
   // strength only makes sense for a preset that changes something
   $('#pstr').hidden = !cp || cp.id === 'off';
-  $('#r-str').value = Math.round(curStr * 100); $('#o-str').textContent = Math.round(curStr * 100) + '%';
+  $('#r-str').value = Math.round(curStr * 100); $('#o-str').textContent = Math.round(curStr * 100) + '%'; paintRange($('#r-str'));
 }
 const TUNE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 6h14M5 12h14M5 18h14"/><circle cx="9" cy="6" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="8" cy="18" r="2" fill="#fff"/></svg>';
+// the white pill slides under the chosen kind
+function movePind() {
+  const on = $('#pcats .pcat.on'), ind = $('#pcats .pind'); if (!on || !ind) return;
+  ind.style.width = on.offsetWidth + 'px'; ind.style.transform = 'translateX(' + on.offsetLeft + 'px)';
+}
 function buildPresets() {
-  const cats = $('#pcats'); cats.textContent = '';
-  for (const [id, name] of PCATS) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'pcat' + (id === curCat ? ' on' : '');
-    b.dataset.c = id; b.textContent = name; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', id === curCat);
-    b.addEventListener('click', () => { if (curCat === id) return; curCat = id; persist(); buildPresets(); });
-    cats.appendChild(b);
+  const cats = $('#pcats');
+  if (!cats.children.length) {
+    const ind = document.createElement('div'); ind.className = 'pind'; cats.appendChild(ind);
+    for (const [id, name] of PCATS) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pcat';
+      b.dataset.c = id; b.textContent = name; b.setAttribute('role', 'tab');
+      b.addEventListener('click', () => { if (curCat === id) return; curCat = id; persist(); buildPresets(); });
+      cats.appendChild(b);
+    }
+    window.addEventListener('resize', movePind);
+    if (document.fonts) document.fonts.ready.then(movePind);
   }
+  cats.querySelectorAll('.pcat').forEach(b => { const on = b.dataset.c === curCat; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  requestAnimationFrame(movePind);
   const row = $('#presets'); row.textContent = '';
   for (const p of PLIST.filter(p => p.c === curCat)) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'pz'; b.dataset.p = p.id; b.title = p.d;
     const i = document.createElement('i'); i.style.setProperty('--g', 'linear-gradient(135deg,' + p.g + ')'); i.textContent = p.i;
+    b.style.setProperty('--i', row.children.length);
     b.append(i, p.n);
     b.addEventListener('click', () => pickPreset(p.id));
     row.appendChild(b);
   }
   const t = document.createElement('button'); t.type = 'button'; t.className = 'pz'; t.id = 'b-tune';
   t.innerHTML = '<i style="--g:linear-gradient(135deg,#ffe36e,#ffb0c8)">' + TUNE_SVG + '</i>カスタム';
+  t.style.setProperty('--i', row.children.length);
   t.addEventListener('click', () => { $('#sliders').classList.toggle('open'); markPreset(); });
   row.appendChild(t);
   markPreset();
@@ -1734,6 +1893,7 @@ function buildPresets() {
 }
 function pickPreset(id) {
   const p = PBYID[id]; if (!p) return;
+  if (navigator.vibrate) navigator.vibrate(8);
   if (curPreset !== id) curStr = 1;            // a new preset starts at its own strength
   Object.assign(S, presetAt(id, curStr)); curPreset = id; curCat = p.c;
   if (p.groupFocus && !prefs.groupFocus) { prefs.groupFocus = true; savePrefs(); focusLast = null; }
@@ -1753,7 +1913,7 @@ function buildSliders() {
       curPreset = null; curStr = 1; markPreset(); persist();
     });
     inp.addEventListener('dblclick', () => { inp.value = 0; inp.dispatchEvent(new Event('input')); });
-    row.append(lab, inp, out); box.appendChild(row);
+    row.append(lab, inp, out); box.appendChild(row); paintRange(inp);
     if (c.hint) { const h = document.createElement('div'); h.className = 'shint'; h.textContent = c.hint; box.appendChild(h); }
   }
   if (curGroup === 'skin') {
