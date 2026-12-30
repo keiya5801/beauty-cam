@@ -438,7 +438,7 @@ async function init() {
   (0, eval)(code); V = self.exports;
   fs = await V.FilesetResolver.forVisionTasks(CDN + '/wasm');
   lm = await make(V.FaceLandmarker, { baseOptions: { modelAssetPath: M + 'face_landmarker/face_landmarker/float16/1/face_landmarker.task' }, runningMode: 'VIDEO', numFaces: 6,
-    minFaceDetectionConfidence: 0.3, minFacePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+    minFaceDetectionConfidence: 0.3, minFacePresenceConfidence: 0.35, minTrackingConfidence: 0.3 });
   postMessage({ type: 'ready', gpu });
   try {
     seg = await make(V.ImageSegmenter, { baseOptions: { modelAssetPath: M + 'image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite' }, runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false });
@@ -484,6 +484,7 @@ function frame(m) {
     segCv.getContext('2d').drawImage(bmp, 0, 0, segCv.width, segCv.height);
     try { seg.segmentForVideo(segCv, ts, r => { const ms = r.confidenceMasks; if (ms && ms.length) { const mk = ms[ms.length - 1]; const d = new Float32Array(mk.getAsFloat32Array()); out.mask = { w: mk.width, h: mk.height, d }; tr.push(d.buffer); } }); } catch (_) {}
   }
+  if (m.delay) { const e = t0 + m.delay; while (performance.now() < e); }   // test knob: imitate a slower phone
   bmp.close(); out.ms = performance.now() - t0;
   postMessage(out, tr);
 }
@@ -882,7 +883,7 @@ async function initFaceModelMain() {
       runningMode: 'VIDEO',
       numFaces: MAXF,
       // the defaults (0.5) drop the second and third face of a group photo; these keep them
-      minFaceDetectionConfidence: 0.3, minFacePresenceConfidence: 0.4, minTrackingConfidence: 0.4
+      minFaceDetectionConfidence: 0.3, minFacePresenceConfidence: 0.35, minTrackingConfidence: 0.3
     });
     faceReady = true;
     setStatus('✨ リアルタイム美顔 ON（顔追従アクティブ）');
@@ -991,30 +992,76 @@ function updateMask(m) {
 // Each detection is matched to the nearest person from the last frame, so every face keeps its own
 // smoothing and nobody's landmarks get mixed with someone else's when people move around.
 const faceBox = L => { const a = L[234], b = L[454], t = L[10], c = L[152]; return { cx: (a.x + b.x) / 2, cy: (t.y + c.y) / 2, w: Math.hypot(b.x - a.x, b.y - a.y), h: Math.hypot(c.x - t.x, c.y - t.y) }; };
-function matchUpdate(L, src, now, used) {
+// ts = when the camera frame was taken (the worker answers a little later than that)
+function matchUpdate(L, src, now, used, ts = now) {
   const d = faceBox(L);
   let best = null, bd = 1e9;
-  for (const tr of tracks) { if (used && used.has(tr)) continue; const dd = Math.hypot(d.cx - tr.cx, d.cy - tr.cy); if (dd < bd && dd < Math.max(0.06, Math.max(tr.w, d.w) * 0.8)) { bd = dd; best = tr; } }
-  if (!best) { best = { pts: L.map(p => ({ x: p.x, y: p.y })), src, t: now }; tracks.push(best); }
-  else { const k = 0.45; for (let i = 0; i < L.length; i++) { best.pts[i].x += (L[i].x - best.pts[i].x) * k; best.pts[i].y += (L[i].y - best.pts[i].y) * k; } }
-  Object.assign(best, d, { t: now }); if (src === 'main') best.src = 'main';
+  for (const tr of tracks) {
+    if (used && used.has(tr)) continue;
+    // compare with where the face should be by now, so a quick head turn still finds its own track
+    const dt = Math.min(250, ts - tr.ts), px = tr.cx + tr.vx * dt, py = tr.cy + tr.vy * dt;
+    const dd = Math.hypot(d.cx - px, d.cy - py);
+    if (dd < bd && dd < Math.max(0.08, Math.max(tr.w, d.w) * 1.1)) { bd = dd; best = tr; }
+  }
+  if (!best) { best = { pts: L.map(p => ({ x: p.x, y: p.y })), src, t: now, ts, vx: 0, vy: 0, a: 0, rcx: d.cx, rcy: d.cy }; tracks.push(best); }
+  else {
+    const dt = ts - best.ts;
+    // still face: heavy smoothing (no shimmer). moving face: follow closely (no lag)
+    const mv = Math.hypot(d.cx - best.rcx, d.cy - best.rcy) / Math.max(0.02, d.w);
+    const k = Math.min(0.92, 0.35 + mv * 4);
+    for (let i = 0; i < L.length; i++) { best.pts[i].x += (L[i].x - best.pts[i].x) * k; best.pts[i].y += (L[i].y - best.pts[i].y) * k; }
+    if (dt > 0 && dt < 300) { best.vx += ((d.cx - best.rcx) / dt - best.vx) * 0.5; best.vy += ((d.cy - best.rcy) / dt - best.vy) * 0.5; }
+    else best.vx = best.vy = 0;
+    best.rcx = d.cx; best.rcy = d.cy;
+  }
+  Object.assign(best, d, { t: now, ts }); if (src === 'main') best.src = 'main';
   if (used) used.add(best);
   return best;
 }
-function updateTracks(list) {
+let mlGap = 40, lastUpd = 0;   // how often face results arrive (ms), smoothed
+function updateTracks(list, ts) {
   const now = performance.now(), used = new Set();
+  if (lastUpd) mlGap += (Math.min(500, now - lastUpd) - mlGap) * 0.2; lastUpd = now;
   // biggest faces first, so a big face never steals a small neighbour's track
-  list.slice().sort((a, b) => faceBox(b).w - faceBox(a).w).forEach(L => matchUpdate(L, 'main', now, used));
+  list.slice().sort((a, b) => faceBox(b).w - faceBox(a).w).forEach(L => matchUpdate(L, 'main', now, used, ts || now));
   pruneTracks(now);
 }
 function pruneTracks(now) {
   // a face that drops out briefly (a blink, a hand) keeps its last shape for a moment; faces found in a
   // crop are refreshed less often (one crop per frame, shared), so they get longer
-  tracks = tracks.filter(t => now - t.t < (t.src === 'crop' ? 700 : 260)).sort((a, b) => b.w - a.w);
+  tracks.sort((a, b) => b.w - a.w);   // faces leave through fadeTracks (a soft fade), not a hard cut here
   // the same face seen by both the main pass and a crop: keep one, or it would be reshaped twice
   tracks = tracks.filter((t, i) => !tracks.some((u, j) => j !== i && Math.hypot(u.cx - t.cx, u.cy - t.cy) < Math.max(u.w, t.w) * 0.45 && (t.src === 'crop' && u.src === 'main' || t.src === u.src && j < i))).slice(0, MAXF);
   smoothPts = tracks.length ? tracks[0].pts : null;
   aimFocus();
+}
+// Every drawn frame: a face that is being seen fades its effects in (~0.3 s); one that has not been seen for a
+// while (a blink, a hand, a missed frame — longer when results come slowly) is held where it was and then fades
+// out (~0.25 s). So the effects never snap on and off.
+let fadeLast = 0;
+function fadeTracks(now) {
+  const dt = Math.min(100, now - (fadeLast || now)); fadeLast = now;
+  const grace = Math.max(450, mlGap * 3);
+  const cap = Math.min(350, Math.max(120, mlGap * 1.6));
+  for (const t of tracks) {
+    const g = t.src === 'crop' ? Math.max(900, grace * 2) : grace;
+    if (now - t.t < g) t.a += (1 - t.a) * Math.min(1, dt / 110);
+    else t.a -= dt / 250;
+    // how far the face may have gone since its last result, as a share of its width: when that is a lot
+    // (fast move + slow results), the reshaping eases off a little so a late warp can't wobble the face
+    const u = Math.hypot(t.vx, t.vy) * Math.min(cap, Math.max(0, now - t.ts)) / Math.max(0.03, t.w);
+    const target = Math.max(0.55, Math.min(1, 1 - (u - 0.06) * 2));
+    t.m = (t.m ?? 1) + (target - (t.m ?? 1)) * Math.min(1, dt / 150);
+  }
+  const n0 = tracks.length;
+  tracks = tracks.filter(t => t.a > 0);
+  if (tracks.length !== n0) { smoothPts = tracks.length ? tracks[0].pts : null; aimFocus(); }
+}
+// where to draw a face this frame: its last landmarks moved along by how it was moving
+// (how far ahead grows with how slowly results arrive, up to 0.35 s; a face that has stopped has no speed left)
+function drawList(now) {
+  const cap = Math.min(350, Math.max(120, mlGap * 1.6));
+  return tracks.map(t => { const h = Math.max(0, Math.min(cap, now - t.ts)) * 0.85; return { pts: t.pts, a: t.a * (t.m ?? 1), ox: t.vx * h, oy: t.vy * h }; });
 }
 
 // ---- Small or far faces in a group ----
@@ -1110,14 +1157,15 @@ function mlPump(vw, vh) {
   const scanNow = ml.ex && frameNo % 12 === 0 && tracks.length < MAXF;
   const c = ml.ex ? pickExtra(vw, vh) : null; ml.cropE = c && c.e;
   const crop = c && { sx: c.sx, sy: c.sy, side: c.side, ix: c.ix, iy: c.iy, iw: c.iw, ih: c.ih };
-  createImageBitmap(vid).then(bmp => ml && ml.w.postMessage({ type: 'frame', bmp, ts: performance.now(), seg: needSeg, scan: scanNow, crop }, [bmp]))
+  ml.ts = performance.now();
+  createImageBitmap(vid).then(bmp => ml && ml.w.postMessage({ type: 'frame', bmp, ts: performance.now(), seg: needSeg, scan: scanNow, crop, delay: window.__mlDelay || 0 }, [bmp]))
     .catch(() => { if (ml) ml.busy = false; });
 }
 function mlResult(st, m) {
   st.busy = false;
   if (m.ms) PERF.lm += (m.ms - PERF.lm) * 0.1;
   if (m.err && !window.__trkErr) window.__trkErr = m.err;
-  if (m.faces) updateTracks(m.faces.map(toPts));
+  if (m.faces) updateTracks(m.faces.map(toPts), st.ts);
   if (m.found) applyFound(m.found);
   if (st.cropE) { applyExtra(st.cropE, m.crop ? toPts(m.crop) : null); st.cropE = null; pruneTracks(performance.now()); }
   if (m.mask) updateMask({ width: m.mask.w, height: m.mask.h, getAsFloat32Array: () => m.mask.d });
@@ -1223,22 +1271,23 @@ function buildWarps(list, asp) {
   const res = { n: 0, WA: W_A, WB: W_B, faces: [] };
   if (!list.length || S.before) return res;
   const shape = SHAPE_KEYS.some(k => Math.abs(S[k]) > 0.5);
-  for (const pts of list) {
-    const start = res.n, F = faceWarps(pts, asp, res, shape);
+  for (const fc of list) {
+    if (fc.a < 0.01) continue;
+    const start = res.n, F = faceWarps(fc.pts, asp, res, shape, fc.a, fc.ox, fc.oy);
     // the radius around the face centre that holds all of its bumps (lets the shader skip the rest)
     let R = F.face[3] * 1.2;
     for (let k = start; k < res.n; k++) R = Math.max(R, Math.hypot(W_A[k*4] - F.face[0], W_A[k*4+1] - F.face[1]) + W_B[k*4]);
-    res.faces.push({ face: F.face, ax: F.ax, start, count: res.n - start, cull: [F.face[0], F.face[1], R], fw: F.faceW });
+    res.faces.push({ face: F.face, ax: F.ax, start, count: res.n - start, cull: [F.face[0], F.face[1], R], fw: F.faceW, a: fc.a });
   }
   return res;
 }
-function faceWarps(pts, asp, res, shapeOn) {
+function faceWarps(pts, asp, res, shapeOn, wgt = 1, ox = 0, oy = 0) {
   const WA = W_A, WB = W_B;
   let n = res.n;
-  const v = k => S[k] / 100;
+  const v = k => S[k] / 100 * wgt;   // wgt: the face's fade (0..1)
   const on = k => shapeOn && Math.abs(S[k]) > 0.5;
 
-  const P = i => [pts[i].x * asp, pts[i].y];
+  const P = i => [(pts[i].x + ox) * asp, pts[i].y + oy];
   const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const lCheek = P(234), rCheek = P(454), chin = P(152), top = P(10);
   const faceW = dist(lCheek, rCheek), faceH = dist(top, chin) || 1e-3;
@@ -1317,11 +1366,11 @@ function faceWarps(pts, asp, res, shapeOn) {
 let warpTex = null, warpBuf = null;
 const FC = new Float32Array(24), FR = new Float32Array(24);
 // faces for the focus sharpening when no reshaping slider is on (no bumps, just where the faces are)
-function focusFaces(asp) {
-  return tracks.map(t => { const p = t.pts, P = i => [p[i].x * asp, p[i].y];
+function focusFaces(asp, list) {
+  return list.filter(t => t.a >= 0.01).map(t => { const p = t.pts, P = i => [(p[i].x + t.ox) * asp, p[i].y + t.oy];
     const l = P(234), r = P(454), tp = P(10), c = P(152), fw = Math.hypot(r[0] - l[0], r[1] - l[1]), fh = Math.hypot(c[0] - tp[0], c[1] - tp[1]);
     const cx = (tp[0] + c[0]) / 2, cy = (tp[1] + c[1]) / 2;
-    return { face: [cx, cy, fw * 0.52, fh * 0.56], start: 0, count: 0, cull: [cx, cy, 0], fw }; });
+    return { face: [cx, cy, fw * 0.52, fh * 0.56], start: 0, count: 0, cull: [cx, cy, 0], fw, a: t.a }; });
 }
 // per-stage timing (ms, smoothed) for the debug hook: lm = landmarks, ex = extra faces, seg = person mask,
 // up = video upload, cpu = warp/corr math, gl = draw calls, fr = time between frames
@@ -1379,7 +1428,9 @@ function drawFrame(vw, vh) {
 
   const asp = vw / vh;
   const mirror = S.facing === 'user' ? 1.0 : 0.0;
-  const { n, WA, WB, faces } = buildWarps(tracks.map(t => t.pts), asp);
+  const now = performance.now(); fadeTracks(now);
+  const DL = drawList(now);
+  const { n, WA, WB, faces } = buildWarps(DL, asp);
   const protect = !prefs.protect ? 0 : maskOK ? 1 : 2;
   const useCorr = protect > 0 && n > 0;
   if (useCorr) buildCorr(n, WA, WB, asp, faces);
@@ -1391,7 +1442,7 @@ function drawFrame(vw, vh) {
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, warpTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 2, rows, 0, gl.RGBA, gl.FLOAT, warpBuf.subarray(0, rows * 8));
   // focus sharpening needs the faces even when no reshaping is on
-  const FL = faces.length ? faces : (S.before ? [] : focusFaces(asp));
+  const FL = faces.length ? faces : (S.before ? [] : focusFaces(asp, DL));
   t0 = perfAdd('cpu', t0);
   const sharp = prefs.groupFocus && !S.before ? 1 : 0;
   for (let f = 0; f < 6; f++) {
@@ -1399,7 +1450,7 @@ function drawFrame(vw, vh) {
     if (F) {
       const fr = F.fw / asp; // face width as a share of the frame: small (far) faces get a bit more
       FC[f * 4] = F.cull[0]; FC[f * 4 + 1] = F.cull[1]; FC[f * 4 + 2] = F.cull[2]; FC[f * 4 + 3] = F.face[3] * 1.05;
-      FR[f * 4] = F.start; FR[f * 4 + 1] = F.count; FR[f * 4 + 2] = sharp * (0.45 + 0.55 * Math.min(1, Math.max(0, (0.32 - fr) / 0.22)));
+      FR[f * 4] = F.start; FR[f * 4 + 1] = F.count; FR[f * 4 + 2] = sharp * (F.a ?? 1) * (0.45 + 0.55 * Math.min(1, Math.max(0, (0.32 - fr) / 0.22)));
     } else FR[f * 4 + 1] = FR[f * 4 + 2] = 0;
   }
   gl.activeTexture(gl.TEXTURE2);
@@ -2068,7 +2119,7 @@ DB.all().then(list => {
 // small hook for automated checks
 // test hook: draw a frame and read it right away (the canvas no longer keeps its pixels between frames)
 window.__bcSnap = () => { if (vid.videoWidth) drawFrame(vid.videoWidth, vid.videoHeight); return canvas.toDataURL('image/png'); };
-window.__bcDebug = () => ({ worker: ml ? (ml.gpu ? 'gpu' : 'cpu') : 'off', face: !!smoothPts, faces: tracks.length, srcs: tracks.map(t => t.src + ':' + t.w.toFixed(3)), extras: extras.length, focus: focusLast, caps: Object.keys(camCaps), seg: segReady, mask: maskOK, maskSize: [maskW, maskH] });
+window.__bcDebug = () => ({ pcx: (() => { const L = drawList(performance.now()); const t = L[0]; return t ? (t.pts[234].x + t.pts[454].x) / 2 + t.ox : null; })(), a: tracks.map(t => +(t.a ?? 1).toFixed(2)), worker: ml ? (ml.gpu ? 'gpu' : 'cpu') : 'off', face: !!smoothPts, faces: tracks.length, srcs: tracks.map(t => t.src + ':' + t.w.toFixed(3)), extras: extras.length, focus: focusLast, caps: Object.keys(camCaps), seg: segReady, mask: maskOK, maskSize: [maskW, maskH] });
 
 applyRatioStyle();
 syncTop();
